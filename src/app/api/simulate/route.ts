@@ -1,29 +1,24 @@
 import { NextResponse } from "next/server";
-import { runElasticitySimulation } from "@/lib/simulation/elasticity-engine";
-import { simulationInputSchema } from "@/lib/validation/schemas";
+import {
+  ElasticityValidationError,
+  simulateAbesElasticity,
+} from "@/lib/simulation/abes-elasticity-engine";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const parsed = simulationInputSchema.safeParse(body);
-
-    if (!parsed.success) {
+    const result = simulateAbesElasticity(body);
+    return NextResponse.json(result, { status: 200 });
+  } catch (err) {
+    if (err instanceof ElasticityValidationError) {
       return NextResponse.json(
-        {
-          error: "Invalid elasticity simulation parameters.",
-          code: "VALIDATION_ERROR",
-          details: parsed.error.flatten(),
-        },
+        { error: err.message, code: "VALIDATION_ERROR" },
         { status: 400 }
       );
     }
-
-    const result = runElasticitySimulation(parsed.data, new Date().toISOString());
-    return NextResponse.json(result, { status: 200 });
-  } catch (err) {
     return NextResponse.json(
       {
-        error: err instanceof Error ? err.message : "Failed to run simulation.",
+        error: err instanceof Error ? err.message : "Failed to run elasticity simulation.",
         code: "SIMULATION_ERROR",
       },
       { status: 500 }

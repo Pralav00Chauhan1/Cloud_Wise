@@ -8,252 +8,329 @@ import {
   Award,
   CheckCircle2,
   SlidersHorizontal,
+  TrendingDown,
 } from "lucide-react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
-  LineChart,
-  PolarAngleAxis,
-  PolarGrid,
-  PolarRadiusAxis,
-  Radar,
-  RadarChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { ABES_RATE_CARD } from "@/config/abes-rate-card";
+import { calculateAbesCloudCosts } from "@/lib/calculations/abes-cost-engine";
 import { useCloudWise } from "@/components/providers/cloudwise-provider";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FieldLabel, TextInput } from "@/components/ui/form-controls";
+import { ErrorBanner } from "@/components/ui/state-views";
+import type { AbesCostAnalysisResult } from "@/types/abes-cost";
+
+function formatInr(amount: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+    minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
+  }).format(Number.isFinite(amount) ? amount : 0);
+}
 
 export default function CostComparisonPage() {
-  const { activeInput, activeAnalysis, formatMoney } = useCloudWise();
-  const [selectedMetric, setSelectedMetric] = React.useState<"monthly" | "annual" | "horizon">(
-    "monthly"
+  const { activeInput, activeAnalysis } = useCloudWise();
+
+  const [users, setUsers] = React.useState<number>(activeInput.users);
+  const [peakTrafficRps, setPeakTrafficRps] = React.useState<number>(
+    Math.max(40, Math.round(activeAnalysis.inputSummary.estimatedPeakRps * 2))
+  );
+  const [storageGb, setStorageGb] = React.useState<number>(activeInput.storageGb);
+  const [monthlyTransferOutGb, setMonthlyTransferOutGb] = React.useState<number>(
+    activeInput.monthlyEgressGb
   );
 
-  const recommendedId = activeAnalysis.recommended.id;
+  const [costResult, setCostResult] = React.useState<AbesCostAnalysisResult>(() =>
+    calculateAbesCloudCosts({
+      users: activeInput.users,
+      peakTrafficRps: Math.max(40, Math.round(activeAnalysis.inputSummary.estimatedPeakRps * 2)),
+      trafficCurve24h: activeInput.trafficCurve24h,
+      storageGb: activeInput.storageGb,
+      monthlyTransferOutGb: activeInput.monthlyEgressGb,
+    })
+  );
+  const [error, setError] = React.useState<string | null>(null);
 
-  const costValue = (opt: (typeof activeAnalysis.options)[number]) =>
-    selectedMetric === "monthly"
-      ? opt.breakdown.totalMonthly
-      : selectedMetric === "annual"
-      ? opt.breakdown.totalAnnual
-      : opt.breakdown.horizonTotal;
+  React.useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      fetch("/api/cost-calculate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          users,
+          peakTrafficRps,
+          trafficCurve24h: activeInput.trafficCurve24h,
+          storageGb,
+          monthlyTransferOutGb,
+        }),
+      })
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error ?? "Cost calculation failed.");
+          return data as AbesCostAnalysisResult;
+        })
+        .then((data) => {
+          if (active) {
+            setCostResult(data);
+            setError(null);
+          }
+        })
+        .catch((err) => {
+          if (active) setError(err instanceof Error ? err.message : "Invalid input.");
+        });
+    }, 120);
 
-  const stackedData = activeAnalysis.options.map((opt) => ({
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [users, peakTrafficRps, storageGb, monthlyTransferOutGb, activeInput.trafficCurve24h]);
+
+  const stackedChartData = costResult.options.map((opt) => ({
     name: opt.shortLabel,
-    "Compute / Power": opt.breakdown.compute,
-    "Hardware CapEx": opt.breakdown.hardwareAmortizedMonthly,
-    "SaaS Licensing": opt.breakdown.saasLicensing,
-    "Storage & Egress": opt.breakdown.storage + opt.breakdown.networkEgress,
-    "DB & Platform": opt.breakdown.databaseAndPlatform,
-    "Security & Compliance": opt.breakdown.securityAndCompliance,
-    "Ops / Labor": opt.breakdown.operationsAndLabor,
+    Compute: opt.components.computeInr,
+    Storage: opt.components.storageInr,
+    "Transfer Out": opt.components.transferInr,
+    feasible: opt.feasible,
   }));
 
-  const projectionData = Array.from({ length: activeInput.horizonMonths }, (_, idx) => {
-    const row: Record<string, string | number> = { month: `M${idx + 1}` };
-    for (const opt of activeAnalysis.options) {
-      row[opt.shortLabel] = opt.monthlySeries[idx]?.cost ?? 0;
-    }
-    return row;
-  });
-
-  const radarData = [
-    {
-      metric: "Cost Efficiency",
-      ...Object.fromEntries(activeAnalysis.options.map((o) => [o.shortLabel, o.scores.costEfficiency])),
-    },
-    {
-      metric: "Scalability",
-      ...Object.fromEntries(activeAnalysis.options.map((o) => [o.shortLabel, o.scores.scalability])),
-    },
-    {
-      metric: "Simplicity",
-      ...Object.fromEntries(
-        activeAnalysis.options.map((o) => [o.shortLabel, o.scores.operationalSimplicity])
-      ),
-    },
-    {
-      metric: "Control",
-      ...Object.fromEntries(
-        activeAnalysis.options.map((o) => [o.shortLabel, o.scores.controlAndResidency])
-      ),
-    },
-    {
-      metric: "Reliability",
-      ...Object.fromEntries(activeAnalysis.options.map((o) => [o.shortLabel, o.scores.reliability])),
-    },
-  ];
+  const cheapest = costResult.cheapestFeasible;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Module 3 · Pricing"
+        eyebrow="ABES Cloud Rate Card · Financial Engine"
         title="Cost Comparison"
-        description={`Side-by-side financial and architectural comparison of On-Demand IaaS, Reserved IaaS, PaaS, SaaS, and On-Premise for "${activeInput.name}".`}
+        description={`Deterministic 5-option monthly TCO comparison for "${activeInput.name}" using ${ABES_RATE_CARD.name} (720 hrs/mo · 70% target utilization · min 1 instance).`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-medium">
-              {(
-                [
-                  { id: "monthly", label: "Monthly" },
-                  { id: "annual", label: "Annual" },
-                  { id: "horizon", label: `${activeInput.horizonMonths}m TCO` },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSelectedMetric(t.id)}
-                  className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
-                    selectedMetric === t.id
-                      ? "bg-blue-600 text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            <Link href="/advisor">
+          <div className="flex flex-wrap gap-2">
+            <Link href="/recommendations">
               <Button variant="outline" size="sm">
+                Recommendation Engine
+              </Button>
+            </Link>
+            <Link href="/advisor">
+              <Button size="sm">
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                Edit Workload
+                Workload Advisor
               </Button>
             </Link>
           </div>
         }
       />
 
-      {/* Five Pricing Option Cards */}
+      {/* Quick Cost Parameters Bar */}
+      <Card>
+        <CardContent className="pt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <FieldLabel htmlFor="cc-users">Users</FieldLabel>
+            <TextInput
+              id="cc-users"
+              type="number"
+              min={0}
+              value={users}
+              onChange={(e) => setUsers(Math.max(0, Number(e.target.value) || 0))}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="cc-rps" hint="Try >280 to test On-Prem capacity">
+              Peak Traffic (req/sec)
+            </FieldLabel>
+            <TextInput
+              id="cc-rps"
+              type="number"
+              min={0}
+              value={peakTrafficRps}
+              onChange={(e) => setPeakTrafficRps(Math.max(0, Number(e.target.value) || 0))}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="cc-storage" hint="₹2 / GB-month">
+              Storage (GB)
+            </FieldLabel>
+            <TextInput
+              id="cc-storage"
+              type="number"
+              min={0}
+              value={storageGb}
+              onChange={(e) => setStorageGb(Math.max(0, Number(e.target.value) || 0))}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="cc-transfer" hint="₹5 / GB">
+              Data Transfer Out (GB/mo)
+            </FieldLabel>
+            <TextInput
+              id="cc-transfer"
+              type="number"
+              min={0}
+              value={monthlyTransferOutGb}
+              onChange={(e) => setMonthlyTransferOutGb(Math.max(0, Number(e.target.value) || 0))}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {error && <ErrorBanner message={error} />}
+
+      {/* Cheapest Feasible Option Banner */}
+      {cheapest && (
+        <Card className="border-emerald-200 bg-gradient-to-r from-emerald-50/90 to-blue-50/60">
+          <CardContent className="pt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-emerald-600 p-2.5 text-white shrink-0">
+                <TrendingDown className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
+                  Cheapest Feasible Option
+                </p>
+                <p className="text-lg font-bold text-slate-900 mt-0.5">
+                  {cheapest.label} — {formatInr(cheapest.components.totalMonthlyInr)}/month
+                </p>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {cheapest.pricingRuleSummary} · Saves{" "}
+                  <strong className="text-emerald-700">
+                    {formatInr(costResult.savingsVsHighestFeasibleInr)}/mo
+                  </strong>{" "}
+                  vs the highest-cost feasible option.
+                </p>
+              </div>
+            </div>
+            <Badge variant="success" className="self-start sm:self-center">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Capacity Verified
+            </Badge>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Five Cost Option Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {activeAnalysis.options.map((opt) => {
-          const isBest = opt.id === recommendedId;
-          return (
-            <Card
-              key={opt.id}
-              interactive
-              className={
-                isBest
-                  ? "border-blue-600 ring-2 ring-blue-500/20 bg-gradient-to-b from-blue-50/60 to-white"
-                  : !opt.eligible
-                  ? "opacity-75 border-amber-200 bg-amber-50/20"
-                  : ""
-              }
-            >
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between gap-2 min-h-[22px]">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: opt.color }}
-                  />
-                  {isBest ? (
-                    <Badge variant="primary">
-                      <Award className="h-3 w-3" />
-                      Recommended
-                    </Badge>
-                  ) : !opt.eligible ? (
-                    <Badge variant="warning">
-                      <AlertTriangle className="h-3 w-3" />
-                      Blocked
-                    </Badge>
-                  ) : (
-                    <Badge variant="default">Score {opt.scores.weightedTotal}</Badge>
-                  )}
-                </div>
-                <CardTitle className="pt-1 text-sm">{opt.shortLabel}</CardTitle>
-                <CardDescription className="text-[11px]">{opt.pricingTag}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div>
-                  <p className="text-2xl font-semibold tracking-tight text-slate-900">
-                    {formatMoney(costValue(opt))}
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    {selectedMetric === "monthly"
-                      ? `${formatMoney(opt.breakdown.totalAnnual)} / yr`
-                      : selectedMetric === "annual"
-                      ? `${formatMoney(opt.breakdown.totalMonthly)} / mo`
-                      : `Cumulative over ${activeInput.horizonMonths} mos`}
-                  </p>
-                </div>
-
-                {!opt.eligible && opt.ineligibilityReason && (
-                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-snug">
-                    {opt.ineligibilityReason}
-                  </p>
+        {costResult.options.map((opt) => (
+          <Card
+            key={opt.id}
+            interactive
+            className={
+              opt.isCheapestFeasible
+                ? "border-emerald-600 ring-2 ring-emerald-500/20 bg-gradient-to-b from-emerald-50/50 to-white"
+                : !opt.feasible
+                ? "border-red-200 bg-red-50/20 opacity-85"
+                : ""
+            }
+          >
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between gap-2 min-h-[22px]">
+                <span
+                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: opt.color }}
+                />
+                {opt.isCheapestFeasible ? (
+                  <Badge variant="success">
+                    <Award className="h-3 w-3" />
+                    Cheapest Feasible
+                  </Badge>
+                ) : !opt.feasible ? (
+                  <Badge variant="danger">
+                    <AlertTriangle className="h-3 w-3" />
+                    Infeasible
+                  </Badge>
+                ) : (
+                  <Badge variant="default">Feasible</Badge>
                 )}
+              </div>
+              <CardTitle className="pt-1 text-sm">{opt.shortLabel}</CardTitle>
+              <CardDescription className="text-[11px]">{opt.unitRateSummary}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div>
+                <p className="text-2xl font-bold tracking-tight text-slate-900">
+                  {formatInr(opt.components.totalMonthlyInr)}
+                </p>
+                <p className="text-[11px] text-slate-500">Total monthly expenditure</p>
+              </div>
 
-                <div className="space-y-1.5 text-[11px] border-t border-slate-100 pt-2.5">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Fit Score</span>
-                    <span className="font-semibold text-slate-900">{opt.scores.weightedTotal}/100</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Utilization</span>
-                    <span className="font-medium text-slate-800">{opt.utilizationEfficiencyPct}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Setup Time</span>
-                    <span className="font-medium text-slate-800">{opt.setupTimeLabel}</span>
-                  </div>
+              {!opt.feasible && opt.infeasibilityReason && (
+                <p className="text-[11px] text-red-800 bg-red-50 border border-red-200 rounded-lg p-2 leading-snug">
+                  {opt.infeasibilityReason}
+                </p>
+              )}
+
+              <div className="space-y-1.5 text-[11px] border-t border-slate-100 pt-2.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Compute</span>
+                  <span className="font-mono font-medium text-slate-800">
+                    {formatInr(opt.components.computeInr)}
+                  </span>
                 </div>
-
-                <ul className="space-y-1 pt-1">
-                  {opt.pros.slice(0, 2).map((pro) => (
-                    <li key={pro} className="flex items-start gap-1.5 text-[11px] text-slate-600 leading-snug">
-                      <CheckCircle2 className="h-3 w-3 shrink-0 mt-0.5 text-emerald-600" />
-                      <span>{pro}</span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          );
-        })}
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Storage</span>
+                  <span className="font-mono font-medium text-slate-800">
+                    {formatInr(opt.components.storageInr)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Transfer Out</span>
+                  <span className="font-mono font-medium text-slate-800">
+                    {formatInr(opt.components.transferInr)}
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-slate-100 pt-1 font-semibold">
+                  <span className="text-slate-700">Sum Check</span>
+                  <span className="font-mono text-slate-900">
+                    {formatInr(opt.components.totalMonthlyInr)}
+                  </span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
-      {/* Stacked Breakdown + Multi-Criteria Radar */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+      {/* Charts */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Card>
           <CardHeader>
-            <CardTitle>Monthly Cost Component Breakdown</CardTitle>
+            <CardTitle>Stacked Monthly Expenditure Breakdown (₹)</CardTitle>
             <CardDescription>
-              Compute, hardware amortization, licensing, storage/egress, security, and blended DevOps labor.
+              Compute, Storage (₹2/GB), and Data Transfer Out (₹5/GB) across all 5 options.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[320px] w-full">
+            <div className="h-[310px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stackedData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                <BarChart data={stackedChartData} margin={{ top: 10, right: 12, left: 6, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#475569" }} axisLine={false} tickLine={false} />
                   <YAxis
                     tick={{ fontSize: 11, fill: "#64748b" }}
                     axisLine={false}
                     tickLine={false}
-                    tickFormatter={(v: number) => formatMoney(v, { compact: true })}
+                    tickFormatter={(v: number) => `₹${(v / 1000).toFixed(0)}k`}
                   />
                   <Tooltip
-                    formatter={(val) => formatMoney(Number(val ?? 0))}
+                    formatter={(val) => formatInr(Number(val ?? 0))}
                     contentStyle={{ borderRadius: "10px", border: "1px solid #e2e8f0", fontSize: "12px" }}
                   />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
-                  <Bar dataKey="Compute / Power" stackId="a" fill="#1e3a8a" />
-                  <Bar dataKey="Hardware CapEx" stackId="a" fill="#475569" />
-                  <Bar dataKey="SaaS Licensing" stackId="a" fill="#14b8a6" />
-                  <Bar dataKey="Storage & Egress" stackId="a" fill="#0ea5e9" />
-                  <Bar dataKey="DB & Platform" stackId="a" fill="#3b82f6" />
-                  <Bar dataKey="Security & Compliance" stackId="a" fill="#f59e0b" />
-                  <Bar dataKey="Ops / Labor" stackId="a" fill="#94a3b8" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Compute" stackId="a" fill="#1e3a8a" />
+                  <Bar dataKey="Storage" stackId="a" fill="#0ea5e9" />
+                  <Bar dataKey="Transfer Out" stackId="a" fill="#14b8a6" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -262,149 +339,98 @@ export default function CostComparisonPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Decision Criteria Radar</CardTitle>
-            <CardDescription>Weighted scoring profile across all five cloud models.</CardDescription>
+            <CardTitle>PaaS 24-Hour Auto-Scaling Schedule (150 req/s per instance)</CardTitle>
+            <CardDescription>
+              Hourly traffic (req/s) vs active PaaS instances (₹6/hr each, 70% target utilization, min 1).
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[320px] w-full">
+            <div className="h-[310px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <RadarChart data={radarData}>
-                  <PolarGrid stroke="#e2e8f0" />
-                  <PolarAngleAxis dataKey="metric" tick={{ fontSize: 10, fill: "#475569" }} />
-                  <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 9, fill: "#94a3b8" }} />
-                  {activeAnalysis.options.slice(0, 4).map((opt) => (
-                    <Radar
-                      key={opt.id}
-                      name={opt.shortLabel}
-                      dataKey={opt.shortLabel}
-                      stroke={opt.color}
-                      fill={opt.color}
-                      fillOpacity={opt.id === recommendedId ? 0.22 : 0.04}
-                      strokeWidth={opt.id === recommendedId ? 2.4 : 1.3}
-                    />
-                  ))}
-                  <Legend wrapperStyle={{ fontSize: "10px" }} />
-                  <Tooltip contentStyle={{ fontSize: "11px", borderRadius: "8px" }} />
-                </RadarChart>
+                <ComposedChart data={costResult.paasHourlySchedule} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748b" }} interval={2} axisLine={false} tickLine={false} />
+                  <YAxis yAxisId="left" tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
+                  <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: "#0ea5e9" }} axisLine={false} tickLine={false} allowDecimals={false} />
+                  <Tooltip contentStyle={{ borderRadius: "10px", border: "1px solid #e2e8f0", fontSize: "12px" }} />
+                  <Legend wrapperStyle={{ fontSize: "11px" }} />
+                  <Bar yAxisId="left" dataKey="trafficRps" name="Traffic (req/s)" fill="#bfdbfe" radius={[3, 3, 0, 0]} />
+                  <Line yAxisId="right" type="stepAfter" dataKey="instances" name="PaaS Instances" stroke="#0284c7" strokeWidth={2.5} dot={false} />
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Growth Projection Line Chart */}
+      {/* Comparison Table */}
       <Card>
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
-            <CardTitle>{activeInput.horizonMonths}-Month Growth TCO Trajectory</CardTitle>
+            <CardTitle>Complete 5-Option Cost Comparison Table</CardTitle>
             <CardDescription>
-              Projected monthly cost assuming {activeInput.growthRatePctMonthly}% compounded monthly user growth.
+              Every total strictly equals Compute + Storage + Transfer Out. Infeasible options are excluded from cheapest selection.
             </CardDescription>
           </div>
           <Link href="/simulator">
             <Button variant="outline" size="sm">
-              Open Elasticity Simulator
+              Elasticity Simulator
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </Link>
         </CardHeader>
         <CardContent>
-          <div className="h-[280px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={projectionData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
-                <YAxis
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v: number) => formatMoney(v, { compact: true })}
-                />
-                <Tooltip
-                  formatter={(val) => formatMoney(Number(val ?? 0))}
-                  contentStyle={{ borderRadius: "10px", border: "1px solid #e2e8f0", fontSize: "12px" }}
-                />
-                <Legend wrapperStyle={{ fontSize: "11px" }} />
-                {activeAnalysis.options.map((opt) => (
-                  <Line
-                    key={opt.id}
-                    type="monotone"
-                    dataKey={opt.shortLabel}
-                    stroke={opt.color}
-                    strokeWidth={opt.id === recommendedId ? 3 : 1.8}
-                    dot={false}
-                  />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Detailed Comparison Matrix */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Itemized Cost &amp; Governance Matrix (Monthly)</CardTitle>
-          <CardDescription>Complete line-by-line TCO calculated from the centralized rate card.</CardDescription>
-        </CardHeader>
-        <CardContent>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[760px]">
+            <table className="w-full text-left text-xs min-w-[780px]">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-3 pr-4 font-semibold">Cost Component</th>
-                  {activeAnalysis.options.map((opt) => (
-                    <th key={opt.id} className="py-3 px-3 font-semibold text-right">
-                      <span className={opt.id === recommendedId ? "text-blue-700" : "text-slate-700"}>
-                        {opt.shortLabel}
-                      </span>
-                    </th>
-                  ))}
+                  <th className="py-3 pr-3 font-semibold">Option</th>
+                  <th className="py-3 px-3 font-semibold">Status</th>
+                  <th className="py-3 px-3 font-semibold">Capacity / Instances</th>
+                  <th className="py-3 px-3 font-semibold text-right">Compute (₹)</th>
+                  <th className="py-3 px-3 font-semibold text-right">Storage (₹)</th>
+                  <th className="py-3 px-3 font-semibold text-right">Transfer (₹)</th>
+                  <th className="py-3 pl-3 font-semibold text-right">Total / Month (₹)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(
-                  [
-                    { label: "Compute / Power & Cooling", fn: (o: (typeof activeAnalysis.options)[number]) => o.breakdown.compute },
-                    { label: "Hardware CapEx (Amortized 36 mo)", fn: (o: (typeof activeAnalysis.options)[number]) => o.breakdown.hardwareAmortizedMonthly },
-                    { label: "SaaS User Licensing", fn: (o: (typeof activeAnalysis.options)[number]) => o.breakdown.saasLicensing },
-                    { label: "Storage", fn: (o: (typeof activeAnalysis.options)[number]) => o.breakdown.storage },
-                    { label: "Network Egress", fn: (o: (typeof activeAnalysis.options)[number]) => o.breakdown.networkEgress },
-                    { label: "Database & Platform", fn: (o: (typeof activeAnalysis.options)[number]) => o.breakdown.databaseAndPlatform },
-                    { label: "Security & Compliance", fn: (o: (typeof activeAnalysis.options)[number]) => o.breakdown.securityAndCompliance },
-                    { label: "DevOps / IT Operations Labor", fn: (o: (typeof activeAnalysis.options)[number]) => o.breakdown.operationsAndLabor },
-                  ]
-                ).map((row) => (
-                  <tr key={row.label} className="hover:bg-slate-50/70">
-                    <td className="py-2.5 pr-4 text-slate-700 font-medium">{row.label}</td>
-                    {activeAnalysis.options.map((opt) => (
-                      <td key={opt.id} className="py-2.5 px-3 text-right font-mono text-slate-700">
-                        {formatMoney(row.fn(opt))}
-                      </td>
-                    ))}
+                {costResult.options.map((opt) => (
+                  <tr
+                    key={opt.id}
+                    className={
+                      opt.isCheapestFeasible
+                        ? "bg-emerald-50/50 font-semibold"
+                        : !opt.feasible
+                        ? "bg-red-50/30 text-slate-500"
+                        : "hover:bg-slate-50/70"
+                    }
+                  >
+                    <td className="py-3 pr-3">
+                      <p className="font-semibold text-slate-900">{opt.label}</p>
+                      <p className="text-[11px] text-slate-500 font-normal">{opt.pricingRuleSummary}</p>
+                    </td>
+                    <td className="py-3 px-3">
+                      {opt.isCheapestFeasible ? (
+                        <Badge variant="success">Cheapest Feasible</Badge>
+                      ) : opt.feasible ? (
+                        <Badge variant="default">Feasible</Badge>
+                      ) : (
+                        <Badge variant="danger">Infeasible</Badge>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-slate-700 font-normal">
+                      {opt.capacityRpsTotal === "Unlimited"
+                        ? "Unlimited"
+                        : `${opt.capacityRpsTotal} req/s (${opt.minInstances === opt.maxInstances ? `${opt.requiredInstances} inst` : `${opt.minInstances}–${opt.maxInstances} inst`})`}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono">{formatInr(opt.components.computeInr)}</td>
+                    <td className="py-3 px-3 text-right font-mono">{formatInr(opt.components.storageInr)}</td>
+                    <td className="py-3 px-3 text-right font-mono">{formatInr(opt.components.transferInr)}</td>
+                    <td className="py-3 pl-3 text-right font-mono font-semibold text-slate-900">
+                      {formatInr(opt.components.totalMonthlyInr)}
+                    </td>
                   </tr>
                 ))}
-                <tr className="bg-slate-50 font-semibold border-t-2 border-slate-200">
-                  <td className="py-3 pr-4 text-slate-900">Total Monthly TCO</td>
-                  {activeAnalysis.options.map((opt) => (
-                    <td
-                      key={opt.id}
-                      className={`py-3 px-3 text-right font-mono ${
-                        opt.id === recommendedId ? "text-blue-700" : "text-slate-900"
-                      }`}
-                    >
-                      {formatMoney(opt.breakdown.totalMonthly)}
-                    </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-2.5 pr-4 text-slate-500">Recommended Stack</td>
-                  {activeAnalysis.options.map((opt) => (
-                    <td key={opt.id} className="py-2.5 px-3 text-right text-[11px] text-slate-500 max-w-[160px]">
-                      {opt.recommendedStack}
-                    </td>
-                  ))}
-                </tr>
               </tbody>
             </table>
           </div>

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/lib/recommendation/recommendation-engine.test.ts"
+    "test": "node --test src/lib/recommendation/recommendation-engine.test.ts src/lib/calculations/abes-cost-engine.test.ts src/lib/simulation/abes-elasticity-engine.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
