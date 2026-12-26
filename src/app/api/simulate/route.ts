@@ -18,7 +18,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const result = runElasticitySimulation(parsed.data);
+    const result = runElasticitySimulation(parsed.data, new Date().toISOString());
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     return NextResponse.json(

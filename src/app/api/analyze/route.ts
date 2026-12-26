@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const analysis = analyzeWorkload(parsed.data, customWeights);
+    const analysis = analyzeWorkload(parsed.data, customWeights, new Date().toISOString());
     return NextResponse.json({ input: parsed.data, analysis }, { status: 200 });
   } catch (err) {
     return NextResponse.json(

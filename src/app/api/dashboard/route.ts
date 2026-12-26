@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { analyzeWorkload } from "@/lib/calculations/cloud-engine";
 import { DEFAULT_WORKLOAD_INPUT } from "@/config/cloud-pricing";
 import { isDatabaseConfigured, prisma } from "@/db/prisma";
 import type { DashboardSummaryDTO } from "@/types/cloudwise";
 
 export async function GET() {
+  await connection();
   const baselineAnalysis = analyzeWorkload(DEFAULT_WORKLOAD_INPUT);
   const monthlyOverview = Array.from({ length: 12 }, (_, idx) => {
     const getVal = (id: string) =>

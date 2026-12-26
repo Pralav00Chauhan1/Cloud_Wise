@@ -11,7 +11,8 @@ function round2(n: number): number {
 }
 
 export function runElasticitySimulation(
-  input: ElasticitySimulationInput
+  input: ElasticitySimulationInput,
+  generatedAt = "2026-01-01T00:00:00.000Z"
 ): ElasticitySimulationResult {
   const { workloadInput, peakMultiplier, spikeStartHour, spikeDurationHours, baselineBufferPct } =
     input;
@@ -154,7 +155,7 @@ export function runElasticitySimulation(
   ];
 
   return {
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     input,
     timeline,
     summary: {

@@ -89,7 +89,8 @@ export function deriveWorkloadMetrics(input: WorkloadInput) {
 
 export function analyzeWorkload(
   input: WorkloadInput,
-  customWeights?: Partial<DecisionWeights> | null
+  customWeights?: Partial<DecisionWeights> | null,
+  generatedAt = "2026-01-01T00:00:00.000Z"
 ): AnalysisResult {
   const weights = normalizeWeights(customWeights);
   const metrics = deriveWorkloadMetrics(input);
@@ -544,7 +545,7 @@ export function analyzeWorkload(
   const finalRecommended = finalOptions.find((o) => o.id === recommended.id) ?? recommended;
 
   return {
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     configVersion: CLOUD_CONFIG_VERSION,
     inputSummary: metrics,
     weightsUsed: weights,

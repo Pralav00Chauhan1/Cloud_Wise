@@ -186,7 +186,7 @@ export default function ReportsPage() {
               {activeInput.name}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Generated {new Date(activeAnalysis.generatedAt).toLocaleString()} · Config v
+              Generated {activeAnalysis.generatedAt.slice(0, 10)} · Config v
               {activeAnalysis.configVersion} · Display Currency: {currency}
             </p>
           </div>
