@@ -195,6 +195,10 @@ export interface ScenarioDTO {
   industry: string;
   teamSize: number;
   inputJson: WorkloadInput;
+  trafficCurveJson?: number[];
+  recommendationJson?: import("@/types/recommendation").CloudRecommendationResult;
+  costBreakdownJson?: import("@/types/abes-cost").AbesCostAnalysisResult;
+  elasticityJson?: import("@/types/elasticity").ElasticityEngineResult;
   recommendedModel: string;
   recommendedDeployment: string;
   recommendedPricing: string;

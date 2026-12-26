@@ -81,6 +81,50 @@ export default function AdvisorPage() {
   const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
+  const [aiPrompt, setAiPrompt] = React.useState(
+    "I want to host a college ERP for 800 students with 100 GB storage. The student records must remain on campus."
+  );
+  const [aiLoading, setAiLoading] = React.useState(false);
+  const [aiNotice, setAiNotice] = React.useState<string | null>(null);
+
+  const handleAiExtract = async () => {
+    setAiLoading(true);
+    setAiNotice(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/ai-assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: aiPrompt }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? "AI extraction failed.");
+      const s = data.suggestedFields;
+      const nextInput: WorkloadInput = {
+        ...form,
+        name: s.name,
+        applicationType: s.applicationType,
+        users: s.users,
+        storageGb: s.storageGb,
+        monthlyEgressGb: s.monthlyEgressGb,
+        requiresOsControl: s.requiresOsControl,
+        requiresCampusResidency: s.requiresCampusResidency,
+        trafficCurve24h: s.trafficCurve24h,
+      };
+      setForm(nextInput);
+      setAiNotice(`${data.provider}: ${data.message}`);
+      await runAnalyze(nextInput);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "AI assistant unavailable — please fill in the workload fields manually below."
+      );
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   const updateField = <K extends keyof WorkloadInput>(key: K, value: WorkloadInput[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setSaveMessage(null);
@@ -178,6 +222,40 @@ export default function AdvisorPage() {
           </div>
         }
       />
+
+      {/* AI Workload Assistant */}
+      <Card className="border-indigo-200 bg-gradient-to-r from-indigo-50/60 via-white to-blue-50/50">
+        <CardHeader className="pb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-indigo-600" />
+                AI Workload Assistant
+              </CardTitle>
+              <CardDescription>
+                Describe your workload in plain English to auto-fill form values. All costs &amp; recommendations still run through CloudWise&apos;s deterministic engines.
+              </CardDescription>
+            </div>
+            <Badge variant="primary">Hugging Face / Local Fallback</Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <TextInput
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder='e.g. "I want to host a college ERP for 800 students with 100 GB storage. The student records must remain on campus."'
+              aria-label="Plain English workload description"
+              className="flex-1"
+            />
+            <Button type="button" onClick={handleAiExtract} isLoading={aiLoading}>
+              <Sparkles className="h-4 w-4" />
+              Fill Form
+            </Button>
+          </div>
+          {aiNotice && <p className="text-xs text-indigo-900 font-medium">{aiNotice}</p>}
+        </CardContent>
+      </Card>
 
       {/* Predefined Workload Templates */}
       <section className="space-y-3">

@@ -17,6 +17,8 @@ import {
   ComposedChart,
   Legend,
   Line,
+  LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -24,6 +26,12 @@ import {
 } from "recharts";
 import { ABES_RATE_CARD } from "@/config/abes-rate-card";
 import { calculateAbesCloudCosts } from "@/lib/calculations/abes-cost-engine";
+import {
+  calculateOnPremiseBreakEven,
+  optimizeMixedIaasPricing,
+  type BreakEvenAnalysisResult,
+  type MixedPricingOptimizationResult,
+} from "@/lib/calculations/advanced-finance";
 import { useCloudWise } from "@/components/providers/cloudwise-provider";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,15 +62,37 @@ export default function CostComparisonPage() {
     activeInput.monthlyEgressGb
   );
 
-  const [costResult, setCostResult] = React.useState<AbesCostAnalysisResult>(() =>
-    calculateAbesCloudCosts({
+  const [costResult, setCostResult] = React.useState<
+    AbesCostAnalysisResult & {
+      breakEvenAnalysis?: BreakEvenAnalysisResult;
+      mixedOptimization?: MixedPricingOptimizationResult;
+    }
+  >(() => {
+    const baseInput = {
       users: activeInput.users,
       peakTrafficRps: Math.max(40, Math.round(activeAnalysis.inputSummary.estimatedPeakRps * 2)),
       trafficCurve24h: activeInput.trafficCurve24h,
       storageGb: activeInput.storageGb,
       monthlyTransferOutGb: activeInput.monthlyEgressGb,
-    })
-  );
+    };
+    const base = calculateAbesCloudCosts(baseInput);
+    const cloudBenchmark =
+      base.options.find((o) => o.feasible && o.id !== "on-premise") ??
+      base.cheapestFeasible ??
+      base.options[0];
+    return {
+      ...base,
+      mixedOptimization: optimizeMixedIaasPricing(baseInput),
+      breakEvenAnalysis: calculateOnPremiseBreakEven({
+        cloudMonthlyExpenditureInr: cloudBenchmark.components.totalMonthlyInr,
+        cloudOptionLabel: cloudBenchmark.shortLabel,
+        storageGb: baseInput.storageGb,
+        monthlyTransferOutGb: baseInput.monthlyTransferOutGb,
+        onPremiseFeasible: Boolean(base.options.find((o) => o.id === "on-premise")?.feasible),
+        horizonMonths: 48,
+      }),
+    };
+  });
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -436,6 +466,174 @@ export default function CostComparisonPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Feature 1: On-Premise Break-Even Analysis & Feature 2: Automatic Mixed Pricing Optimization */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        {costResult.breakEvenAnalysis && (
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle>On-Premise Break-Even Analysis (48 Months)</CardTitle>
+                  <CardDescription>{costResult.breakEvenAnalysis.summary}</CardDescription>
+                </div>
+                <Badge variant={costResult.breakEvenAnalysis.breaksEven ? "primary" : "success"}>
+                  {costResult.breakEvenAnalysis.breaksEven
+                    ? `Break-Even: Month ${costResult.breakEvenAnalysis.breakEvenMonth}`
+                    : "Never Breaks Even"}
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+                  <p className="text-slate-500">Initial Server</p>
+                  <p className="font-semibold text-slate-900 mt-0.5">
+                    {formatInr(costResult.breakEvenAnalysis.initialServerInvestmentInr)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+                  <p className="text-slate-500">Amortization/mo</p>
+                  <p className="font-semibold text-slate-900 mt-0.5">
+                    {formatInr(costResult.breakEvenAnalysis.monthlyAmortizationInr)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+                  <p className="text-slate-500">Power &amp; Upkeep</p>
+                  <p className="font-semibold text-slate-900 mt-0.5">
+                    {formatInr(costResult.breakEvenAnalysis.monthlyPowerAndMaintenanceInr)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-blue-50 border border-blue-200 p-2.5">
+                  <p className="text-blue-700">{costResult.breakEvenAnalysis.cloudOptionLabel}/mo</p>
+                  <p className="font-semibold text-blue-950 mt-0.5">
+                    {formatInr(costResult.breakEvenAnalysis.cloudMonthlyExpenditureInr)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="h-[260px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={costResult.breakEvenAnalysis.timeline}
+                    margin={{ top: 10, right: 12, left: 6, bottom: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748b" }} interval={5} axisLine={false} tickLine={false} />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: "#64748b" }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v: number) => `₹${(v / 100000).toFixed(1)}L`}
+                    />
+                    <Tooltip formatter={(val) => formatInr(Number(val ?? 0))} />
+                    <Legend wrapperStyle={{ fontSize: "11px" }} />
+                    {costResult.breakEvenAnalysis.breakEvenMonth !== null && (
+                      <ReferenceLine
+                        x={`M${costResult.breakEvenAnalysis.breakEvenMonth}`}
+                        stroke="#059669"
+                        strokeDasharray="4 4"
+                      />
+                    )}
+                    <Line
+                      type="monotone"
+                      dataKey="onPremiseCumulativeInr"
+                      name="On-Premise Cumulative"
+                      stroke="#64748b"
+                      strokeWidth={2.2}
+                      dot={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="cloudCumulativeInr"
+                      name={`${costResult.breakEvenAnalysis.cloudOptionLabel} Cumulative`}
+                      stroke="#2563eb"
+                      strokeWidth={2.4}
+                      dot={false}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {costResult.mixedOptimization && (
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle>Automatic Mixed Pricing Optimizer (Reserved + On-Demand)</CardTitle>
+                  <CardDescription>
+                    Lowest-cost feasible blend on {costResult.mixedOptimization.selectedTierLabel} (40% Reserved base + hourly On-Demand burst).
+                  </CardDescription>
+                </div>
+                <Badge variant="success">
+                  Saves {formatInr(costResult.mixedOptimization.savingsVsPureOnDemandPeakInr)}/mo (
+                  {costResult.mixedOptimization.savingsPctVsPureOnDemandPeak}%)
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+                  <p className="text-slate-500">Reserved Base</p>
+                  <p className="font-semibold text-slate-900 mt-0.5">
+                    {costResult.mixedOptimization.reservedInstanceCount} inst (
+                    {formatInr(costResult.mixedOptimization.reservedExpenditureInr)})
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+                  <p className="text-slate-500">On-Demand Burst</p>
+                  <p className="font-semibold text-slate-900 mt-0.5">
+                    {formatInr(costResult.mixedOptimization.onDemandExpenditureInr)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5">
+                  <p className="text-emerald-700">Mixed Total/mo</p>
+                  <p className="font-semibold text-emerald-900 mt-0.5">
+                    {formatInr(costResult.mixedOptimization.totalMonthlyExpenditureInr)}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+                  <p className="text-slate-500">Pure On-Demand</p>
+                  <p className="font-semibold text-slate-900 mt-0.5">
+                    {formatInr(costResult.mixedOptimization.pureOnDemandPeakMonthlyInr)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="h-[260px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={costResult.mixedOptimization.onDemandInstancesByHour}
+                    margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748b" }} interval={3} axisLine={false} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: "11px" }} />
+                    <Bar
+                      dataKey="reservedInstances"
+                      name="Reserved Base Instances"
+                      stackId="mix"
+                      fill="#1e3a8a"
+                    />
+                    <Bar
+                      dataKey="onDemandInstances"
+                      name="On-Demand Burst Instances"
+                      stackId="mix"
+                      fill="#0ea5e9"
+                      radius={[3, 3, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
     </div>
   );
 }

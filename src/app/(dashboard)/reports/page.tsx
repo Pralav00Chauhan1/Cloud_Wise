@@ -10,6 +10,14 @@ import {
 } from "lucide-react";
 import { useCloudWise } from "@/components/providers/cloudwise-provider";
 import { REGIONS } from "@/config/cloud-pricing";
+import { calculateAbesCloudCosts } from "@/lib/calculations/abes-cost-engine";
+import {
+  calculateOnPremiseBreakEven,
+  optimizeMixedIaasPricing,
+} from "@/lib/calculations/advanced-finance";
+import { evaluateCloudRecommendation } from "@/lib/recommendation/recommendation-engine";
+import { simulateAbesElasticity } from "@/lib/simulation/abes-elasticity-engine";
+import { generateCloudWisePdfReport } from "@/lib/reports/pdf-exporter";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -76,9 +84,59 @@ export default function ReportsPage() {
   };
 
   const handlePrintPdf = async () => {
+    const peakRps = Math.max(20, Math.round(activeAnalysis.inputSummary.estimatedPeakRps * 2));
+    const costInput = {
+      users: activeInput.users,
+      peakTrafficRps: peakRps,
+      trafficCurve24h: activeInput.trafficCurve24h,
+      storageGb: activeInput.storageGb,
+      monthlyTransferOutGb: activeInput.monthlyEgressGb,
+    };
+    const recommendation = evaluateCloudRecommendation({
+      users: activeInput.users,
+      applicationType: activeInput.applicationType,
+      trafficCurve24h: activeInput.trafficCurve24h,
+      storageGb: activeInput.storageGb,
+      monthlyEgressGb: activeInput.monthlyEgressGb,
+      requiresOsControl: activeInput.requiresOsControl,
+      requiresCampusResidency: activeInput.requiresCampusResidency,
+    });
+    const costAnalysis = calculateAbesCloudCosts(costInput);
+    const mixedOptimization = optimizeMixedIaasPricing(costInput);
+    const curveMax = Math.max(1, ...activeInput.trafficCurve24h);
+    const elasticity = simulateAbesElasticity({
+      instanceType: recommendation.recommendedServiceModel === "IaaS" ? "medium-vm" : "paas",
+      hourlyTrafficRps: activeInput.trafficCurve24h.map(
+        (p) => Math.round(((peakRps * p) / curveMax) * 100) / 100
+      ),
+      scaleDownPolicy: "immediate",
+    });
+    const cloudBenchmark =
+      costAnalysis.options.find((o) => o.feasible && o.id !== "on-premise") ??
+      costAnalysis.cheapestFeasible ??
+      costAnalysis.options[0];
+    const breakEven = calculateOnPremiseBreakEven({
+      cloudMonthlyExpenditureInr: cloudBenchmark.components.totalMonthlyInr,
+      cloudOptionLabel: cloudBenchmark.shortLabel,
+      storageGb: activeInput.storageGb,
+      monthlyTransferOutGb: activeInput.monthlyEgressGb,
+      onPremiseFeasible: Boolean(
+        costAnalysis.options.find((o) => o.id === "on-premise")?.feasible
+      ),
+    });
+
+    generateCloudWisePdfReport({
+      organizationName,
+      workload: activeInput,
+      recommendation,
+      costAnalysis,
+      elasticity,
+      breakEven,
+      mixedOptimization,
+    });
+
     await logExport("PDF_PRINT");
-    window.print();
-    setNotice("Opened print dialog — choose 'Save as PDF' to export your executive report.");
+    setNotice("Downloaded CloudWise executive PDF report.");
   };
 
   const handleDownloadJson = async () => {
