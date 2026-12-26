@@ -1,0 +1,76 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model WorkloadScenario {
+  id                     String          @id @default(cuid())
+  name                   String
+  description            String?
+  industry               String
+  teamSize               Int
+  inputJson              Json
+  recommendedModel       String
+  recommendedDeployment  String
+  recommendedPricing     String
+  estimatedMonthlyCost   Float
+  annualProjectedCost    Float
+  savingsVsWorst         Float
+  confidenceScore        Float
+  analysisJson           Json
+  tags                   String[]        @default([])
+  isFavorite             Boolean         @default(false)
+  simulations            SimulationRun[]
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  @@index([createdAt])
+  @@index([recommendedModel])
+  @@index([industry])
+}
+
+model SimulationRun {
+  id             String            @id @default(cuid())
+  scenarioId     String?
+  scenario       WorkloadScenario? @relation(fields: [scenarioId], references: [id], onDelete: SetNull)
+  name           String
+  trafficPattern String
+  durationHours  Int
+  peakMultiplier Float
+  parametersJson Json
+  resultJson     Json
+  bestModel      String
+  estimatedCost  Float
+  createdAt      DateTime          @default(now())
+
+  @@index([createdAt])
+  @@index([scenarioId])
+}
+
+model ReportExport {
+  id          String   @id @default(cuid())
+  title       String
+  format      String
+  scenarioIds String[]
+  summaryJson Json
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model SystemSettings {
+  id                    String   @id @default("default")
+  organizationName      String   @default("CloudWise Startup Lab")
+  currency              String   @default("USD")
+  exchangeRateToInr     Float    @default(84.0)
+  defaultRegion         String   @default("us-east-1")
+  defaultGrowthRatePct  Float    @default(15.0)
+  customWeightsJson     Json?
+  rateCardOverridesJson Json?
+  updatedAt             DateTime @updatedAt
+}
