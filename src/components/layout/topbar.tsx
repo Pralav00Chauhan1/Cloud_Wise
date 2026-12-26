@@ -1,59 +1,37 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Database, Menu, Plus, Sparkles } from "lucide-react";
+import { ChevronRight, Database, Home, Menu, Plus, Sparkles } from "lucide-react";
 import { NAVIGATION_ITEMS } from "@/config/cloud-pricing";
 import { Button } from "@/components/ui/button";
+import { useCloudWise } from "@/components/providers/cloudwise-provider";
 import { cn } from "@/utils/cn";
-
-type HealthState = "checking" | "connected" | "not-configured" | "error";
 
 export function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
   const pathname = usePathname();
-  const [dbState, setDbState] = useState<HealthState>("checking");
+  const { dbStatus, currency, setCurrency, activeInput } = useCloudWise();
 
   const currentNav =
     NAVIGATION_ITEMS.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ??
     NAVIGATION_ITEMS[0];
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/health", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data: { database?: { status?: string } }) => {
-        if (!active) return;
-        const status = data?.database?.status;
-        if (status === "connected") setDbState("connected");
-        else if (status === "not_configured") setDbState("not-configured");
-        else setDbState("error");
-      })
-      .catch(() => {
-        if (active) setDbState("error");
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const dbLabel = {
     checking: "Checking DB",
     connected: "PostgreSQL Live",
     "not-configured": "DB Setup Pending",
     error: "DB Unreachable",
-  }[dbState];
+  }[dbStatus];
 
   const dbDotClass = {
     checking: "bg-slate-400 animate-pulse",
     connected: "bg-emerald-500",
     "not-configured": "bg-amber-500",
     error: "bg-red-500",
-  }[dbState];
+  }[dbStatus];
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 sm:px-6 backdrop-blur-md">
+    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 sm:px-6 backdrop-blur-md print:hidden">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -63,25 +41,57 @@ export function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
         >
           <Menu className="h-5 w-5" />
         </button>
+
+        {/* Active workspace context */}
         <div className="min-w-0">
-          <p className="text-[11px] font-medium text-slate-400 uppercase tracking-[0.08em] leading-none">
-            {currentNav.group}
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+            <Sparkles className="h-3 w-3 text-blue-600 shrink-0" />
+            <span className="hidden sm:inline">Active Workload:</span>
+            <span className="font-semibold text-slate-800 truncate max-w-[180px] sm:max-w-[260px]">
+              {activeInput.name}
+            </span>
+          </div>
+          <p className="text-[10px] text-slate-400 hidden sm:block">
+            {currentNav.label} · {activeInput.users.toLocaleString()} users
           </p>
-          <p className="text-sm font-semibold text-slate-900 truncate mt-0.5">{currentNav.label}</p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Currency toggle */}
+        <div
+          className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold"
+          role="group"
+          aria-label="Display currency"
+        >
+          {(["USD", "INR"] as const).map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setCurrency(code)}
+              className={cn(
+                "rounded-md px-2 py-1 transition-colors cursor-pointer",
+                currency === code
+                  ? "bg-white text-blue-700 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
+              )}
+            >
+              {code}
+            </button>
+          ))}
+        </div>
+
+        {/* Live DB status badge */}
         <Link
           href="/settings"
           title="Database connection status"
           className={cn(
-            "hidden sm:inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors",
-            dbState === "connected"
+            "hidden md:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+            dbStatus === "connected"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-              : dbState === "not-configured"
+              : dbStatus === "not-configured"
               ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
-              : dbState === "error"
+              : dbStatus === "error"
               ? "border-red-200 bg-red-50 text-red-800 hover:bg-red-100"
               : "border-slate-200 bg-slate-50 text-slate-600"
           )}
@@ -91,21 +101,57 @@ export function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
           <span>{dbLabel}</span>
         </Link>
 
-        <Link href="/advisor" className="hidden md:block">
-          <Button size="sm" variant="outline">
-            <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-            Analyze Workload
-          </Button>
-        </Link>
-
         <Link href="/advisor">
           <Button size="sm">
             <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">New Scenario</span>
+            <span className="hidden sm:inline">New Analysis</span>
             <span className="sm:hidden">New</span>
           </Button>
         </Link>
       </div>
     </header>
+  );
+}
+
+export function Breadcrumbs() {
+  const pathname = usePathname();
+  const segments = pathname.split("/").filter(Boolean);
+
+  const labelFor = (seg: string) => {
+    const match = NAVIGATION_ITEMS.find((item) => item.href === `/${seg}`);
+    if (match) return match.label;
+    if (seg === "recommendations") return "Recommendations";
+    return seg
+      .split("-")
+      .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+      .join(" ");
+  };
+
+  return (
+    <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-1.5 text-xs text-slate-500 print:hidden">
+      <Link
+        href="/dashboard"
+        className="inline-flex items-center gap-1 hover:text-blue-600 transition-colors"
+      >
+        <Home className="h-3.5 w-3.5" />
+        <span>CloudWise</span>
+      </Link>
+      {segments.map((seg, idx) => {
+        const href = `/${segments.slice(0, idx + 1).join("/")}`;
+        const isLast = idx === segments.length - 1;
+        return (
+          <span key={href} className="inline-flex items-center gap-1.5">
+            <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+            {isLast ? (
+              <span className="font-medium text-slate-800">{labelFor(seg)}</span>
+            ) : (
+              <Link href={href} className="hover:text-blue-600 transition-colors">
+                {labelFor(seg)}
+              </Link>
+            )}
+          </span>
+        );
+      })}
+    </nav>
   );
 }

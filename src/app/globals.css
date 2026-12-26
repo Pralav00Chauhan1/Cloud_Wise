@@ -88,3 +88,13 @@ body {
 .dark-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.45);
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .cw-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}
