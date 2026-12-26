@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { analyzeWorkload } from "@/lib/calculations/cloud-engine";
 import { updateScenarioSchema } from "@/lib/validation/schemas";
+import { runCompleteEstimate } from "@/services/estimate.service";
 import { ensureDatabaseConfigured, mapDatabaseError, prisma } from "@/db/prisma";
 import type { WorkloadInput } from "@/types/cloudwise";
 
@@ -31,16 +31,25 @@ export async function GET(
   }
 }
 
-export async function PATCH(
+async function handleUpdate(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     ensureDatabaseConfigured();
     const { id } = await context.params;
-    const body = await req.json();
-    const parsed = updateScenarioSchema.safeParse(body);
 
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Request body must be valid JSON.", code: "INVALID_JSON" },
+        { status: 400 }
+      );
+    }
+
+    const parsed = updateScenarioSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -78,17 +87,28 @@ export async function PATCH(
         name: nextName,
         description: nextDescription ?? undefined,
       };
-      const analysis = analyzeWorkload(nextInput);
+      const estimate = runCompleteEstimate(nextInput);
+      const cheapestInr =
+        estimate.costBreakdown.cheapestFeasible?.components.totalMonthlyInr ??
+        estimate.legacyAnalysis.recommended.breakdown.totalMonthly;
+
       data.industry = nextInput.applicationType;
-      data.inputJson = nextInput as unknown as Prisma.InputJsonValue;
-      data.recommendedModel = analysis.recommended.shortLabel;
-      data.recommendedDeployment = analysis.deploymentAdvice.recommended;
-      data.recommendedPricing = analysis.recommended.pricingTag;
-      data.estimatedMonthlyCost = analysis.recommended.breakdown.totalMonthly;
-      data.annualProjectedCost = analysis.recommended.breakdown.totalAnnual;
-      data.savingsVsWorst = analysis.estimatedAnnualSavings;
-      data.confidenceScore = analysis.confidenceScore;
-      data.analysisJson = analysis as unknown as Prisma.InputJsonValue;
+      data.inputJson = estimate.workload as unknown as Prisma.InputJsonValue;
+      data.trafficCurveJson = estimate.workload.trafficCurve24h as unknown as Prisma.InputJsonValue;
+      data.recommendationJson = estimate.recommendation as unknown as Prisma.InputJsonValue;
+      data.costBreakdownJson = estimate.costBreakdown as unknown as Prisma.InputJsonValue;
+      data.elasticityJson = estimate.elasticitySimulation as unknown as Prisma.InputJsonValue;
+      data.recommendedModel = estimate.recommendation.recommendedServiceModel;
+      data.recommendedDeployment = estimate.recommendation.recommendedDeploymentModel;
+      data.recommendedPricing =
+        estimate.costBreakdown.cheapestFeasible?.label ??
+        estimate.legacyAnalysis.recommended.pricingTag;
+      data.estimatedMonthlyCost = cheapestInr;
+      data.annualProjectedCost = Math.round(cheapestInr * 12 * 100) / 100;
+      data.savingsVsWorst =
+        Math.round(estimate.costBreakdown.savingsVsHighestFeasibleInr * 12 * 100) / 100;
+      data.confidenceScore = estimate.recommendation.confidenceScore;
+      data.analysisJson = estimate.legacyAnalysis as unknown as Prisma.InputJsonValue;
     }
 
     const updated = await prisma.workloadScenario.update({ where: { id }, data });
@@ -100,6 +120,20 @@ export async function PATCH(
       { status: mapped.status }
     );
   }
+}
+
+export async function PUT(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  return handleUpdate(req, context);
+}
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  return handleUpdate(req, context);
 }
 
 export async function DELETE(
