@@ -627,10 +627,15 @@ export default function AdvisorPage() {
                 </div>
 
                 <div className="flex flex-col gap-2 pt-2">
-                  <Link href="/cost-comparison">
+                  <Link href="/recommendations">
                     <Button className="w-full" size="sm">
-                      Inspect Full Cost Comparison
+                      Open Recommendation Explanation
                       <ArrowRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </Link>
+                  <Link href="/cost-comparison">
+                    <Button className="w-full" variant="outline" size="sm">
+                      Inspect Full Cost Comparison
                     </Button>
                   </Link>
                   <Link href="/simulator">
