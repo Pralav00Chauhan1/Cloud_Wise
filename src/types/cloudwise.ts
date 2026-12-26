@@ -1,33 +1,27 @@
-export type ServiceModelId = "IaaS" | "PaaS" | "FaaS" | "CaaS";
+export type CostOptionId =
+  | "on-demand-iaas"
+  | "reserved-iaas"
+  | "paas"
+  | "saas"
+  | "on-premise";
 
-export type DeploymentModelId = "Public" | "Hybrid" | "Private" | "Multi-Cloud";
+export type ServiceModelId = "IaaS" | "PaaS" | "SaaS" | "On-Premise";
 
-export type PricingOptionId =
-  | "On-Demand"
-  | "Reserved-1yr"
-  | "Reserved-3yr"
-  | "Spot-Mixed"
-  | "Serverless-PayPerUse";
+export type DeploymentModelId = "Public Cloud" | "Hybrid Cloud" | "Private Cloud" | "On-Premise";
+
+export type ApplicationTypeId =
+  | "college-erp"
+  | "food-delivery"
+  | "e-commerce"
+  | "office-application"
+  | "custom-web-api";
 
 export type RegionId =
+  | "ap-south-1"
   | "us-east-1"
   | "us-west-2"
   | "eu-west-1"
-  | "ap-south-1"
   | "ap-southeast-1";
-
-export type TrafficPatternId =
-  | "steady"
-  | "spiky"
-  | "business-hours"
-  | "seasonal"
-  | "unpredictable-viral";
-
-export type ComplianceLevel = "standard" | "gdpr" | "soc2" | "hipaa" | "pci-dss" | "rbi-local";
-
-export type LatencyRequirement = "relaxed" | "standard" | "low" | "ultra-low";
-
-export type TeamExpertise = "beginner" | "intermediate" | "advanced";
 
 export type CurrencyCode = "USD" | "INR";
 
@@ -35,196 +29,162 @@ export interface DecisionWeights {
   costEfficiency: number;
   scalability: number;
   operationalSimplicity: number;
-  complianceAndControl: number;
-  performanceAndLatency: number;
-  vendorPortability: number;
+  controlAndResidency: number;
+  reliability: number;
 }
 
 export interface WorkloadInput {
   name: string;
   description?: string;
-  industry: string;
-  teamSize: number;
-  devopsExpertise: TeamExpertise;
-  monthlyActiveUsers: number;
-  requestsPerMonthMillions: number;
-  avgExecutionTimeMs: number;
-  avgVcpuRequired: number;
-  avgMemoryGb: number;
+  applicationType: ApplicationTypeId;
+  users: number;
+  trafficCurve24h: number[]; // 24 hourly values (0..100 normalized intensity or relative % of peak)
   storageGb: number;
-  databaseStorageGb: number;
   monthlyEgressGb: number;
-  trafficPattern: TrafficPatternId;
-  peakToAvgRatio: number;
-  availabilityTargetPct: number;
-  latencyRequirement: LatencyRequirement;
-  complianceLevel: ComplianceLevel;
+  requiresOsControl: boolean;
+  requiresCampusResidency: boolean;
   region: RegionId;
-  monthlyGrowthRatePct: number;
+  growthRatePctMonthly: number;
   horizonMonths: number;
+  availabilityTargetPct: number;
   monthlyBudgetUsd: number;
-  customControlPreference: "low" | "medium" | "high";
-  multiCloudPreferred: boolean;
-  workloadType:
-    | "web-app"
-    | "rest-api"
-    | "event-driven"
-    | "microservices"
-    | "data-pipeline"
-    | "ai-inference";
-  expectedIdlePct: number;
-  statelessArchitecture: boolean;
 }
 
-export interface CostBreakdown {
+export interface CostOptionBreakdown {
   compute: number;
-  memory: number;
   storage: number;
-  database: number;
   networkEgress: number;
-  loadBalancingAndPlatform: number;
-  monitoringAndSecurity: number;
-  devopsLaborOverhead: number;
+  databaseAndPlatform: number;
+  securityAndCompliance: number;
+  operationsAndLabor: number;
+  hardwareAmortizedMonthly: number;
+  saasLicensing: number;
   totalMonthly: number;
   totalAnnual: number;
-  projectedHorizonTotal: number;
+  horizonTotal: number;
 }
 
-export interface ModelEvaluation {
-  model: ServiceModelId;
-  deployment: DeploymentModelId;
-  pricingOption: PricingOptionId;
-  cost: CostBreakdown;
+export interface OptionEvaluation {
+  id: CostOptionId;
+  label: string;
+  shortLabel: string;
+  serviceModel: ServiceModelId;
+  deploymentModel: DeploymentModelId;
+  pricingTag: string;
+  color: string;
+  breakdown: CostOptionBreakdown;
   utilizationEfficiencyPct: number;
-  monthlyCostSeries: Array<{
-    month: number;
-    label: string;
-    infraCost: number;
-    opsCost: number;
-    totalCost: number;
-    users: number;
-  }>;
   scores: {
     costEfficiency: number;
     scalability: number;
     operationalSimplicity: number;
-    complianceAndControl: number;
-    performanceAndLatency: number;
-    vendorPortability: number;
+    controlAndResidency: number;
+    reliability: number;
     weightedTotal: number;
   };
+  monthlySeries: Array<{
+    month: number;
+    label: string;
+    cost: number;
+    users: number;
+  }>;
+  eligible: boolean;
+  ineligibilityReason?: string;
   pros: string[];
   cons: string[];
-  riskFlags: string[];
-  estimatedColdStartMs: number;
-  estimatedSetupWeeks: number;
-  recommendedInstanceProfile: string;
+  highlights: string[];
+  setupTimeLabel: string;
+  recommendedStack: string;
 }
 
-export interface RecommendationFactor {
-  criterion: keyof DecisionWeights;
-  label: string;
-  weight: number;
-  winnerScore: number;
-  runnerUpScore: number;
-  delta: number;
-  reason: string;
+export interface DecisionRuleTrace {
+  ruleId: string;
+  title: string;
+  triggered: boolean;
+  impact: string;
+  detail: string;
 }
 
 export interface AnalysisResult {
   generatedAt: string;
-  region: RegionId;
   configVersion: string;
+  inputSummary: {
+    peakLoadPct: number;
+    avgLoadPct: number;
+    peakToAvgRatio: number;
+    idleHoursCount: number;
+    estimatedPeakRps: number;
+    estimatedMonthlyRequestsM: number;
+    requiredVcpuPeak: number;
+    requiredRamGbPeak: number;
+  };
   weightsUsed: DecisionWeights;
-  evaluations: ModelEvaluation[];
-  recommended: ModelEvaluation;
-  runnerUp: ModelEvaluation;
-  highestCost: ModelEvaluation;
+  options: OptionEvaluation[];
+  recommended: OptionEvaluation;
+  runnerUp: OptionEvaluation;
+  highestCost: OptionEvaluation;
+  estimatedMonthlySavings: number;
+  estimatedAnnualSavings: number;
+  savingsPctVsHighest: number;
+  savingsPctVsOnDemand: number;
   confidenceScore: number;
-  monthlySavingsVsRunnerUp: number;
-  monthlySavingsVsHighest: number;
-  annualSavingsVsHighest: number;
-  savingsPercentageVsHighest: number;
   budgetStatus: "within-budget" | "near-limit" | "over-budget";
   budgetDeltaMonthly: number;
   rationale: string[];
-  factorBreakdown: RecommendationFactor[];
-  deploymentComparison: Array<{
-    deployment: DeploymentModelId;
-    estimatedMonthlyCost: number;
-    complianceScore: number;
-    controlScore: number;
-    opsComplexity: number;
-    fitScore: number;
-    summary: string;
-  }>;
-  pricingComparison: Array<{
-    pricing: PricingOptionId;
-    estimatedMonthlyCost: number;
-    discountPct: number;
-    flexibilityScore: number;
-    commitmentMonths: number;
-    recommended: boolean;
-    summary: string;
-  }>;
-  architectureBlueprint: {
-    computeLayer: string;
-    dataLayer: string;
-    edgeAndNetwork: string;
-    observability: string;
-    scalingStrategy: string;
-    securityBaseline: string;
+  ruleTraces: DecisionRuleTrace[];
+  deploymentAdvice: {
+    recommended: DeploymentModelId;
+    reason: string;
+    alternatives: Array<{ model: DeploymentModelId; fitScore: number; note: string }>;
   };
 }
 
 export interface ElasticitySimulationInput {
   scenarioName: string;
   workloadInput: WorkloadInput;
-  durationHours: number;
-  trafficPattern: TrafficPatternId;
   peakMultiplier: number;
-  baseRps: number;
-  autoScaleLatencySec: number;
-  coldStartToleranceMs: number;
-  burstWindowStartHour: number;
-  burstDurationHours: number;
+  autoScaleResponseMin: number;
+  spikeStartHour: number;
+  spikeDurationHours: number;
+  baselineBufferPct: number;
 }
 
-export interface ElasticityPoint {
+export interface ElasticityHourlyPoint {
   hour: number;
   label: string;
-  rps: number;
-  iaasInstances: number;
-  caasReplicas: number;
-  paasInstances: number;
-  iaasCost: number;
+  demandRps: number;
+  loadPct: number;
+  fixedCapacityRps: number;
+  elasticCapacityRps: number;
+  onDemandIaasCost: number;
+  reservedIaasCost: number;
   paasCost: number;
-  caasCost: number;
-  faasCost: number;
-  iaasUtilizationPct: number;
-  faasColdStartEvents: number;
-  slaBreachRisk: number;
+  onPremiseCost: number;
+  utilizationPct: number;
+  wasteRps: number;
+  underProvisioned: boolean;
 }
 
 export interface ElasticitySimulationResult {
   generatedAt: string;
   input: ElasticitySimulationInput;
-  timeline: ElasticityPoint[];
-  totals: Record<
-    ServiceModelId,
-    {
-      totalCost: number;
-      avgUtilizationPct: number;
-      peakCostPerHour: number;
-      overProvisionedHours: number;
-      slaBreachRiskAvg: number;
-      estimatedMonthlyExtrapolated: number;
-      coldStartEvents: number;
-    }
-  >;
-  winner: ServiceModelId;
-  savingsVsFixedIaas: number;
-  savingsPctVsFixedIaas: number;
+  timeline: ElasticityHourlyPoint[];
+  summary: {
+    peakRps: number;
+    avgRps: number;
+    totalRequests24h: number;
+    fixedProvisionCost24h: number;
+    elasticPaasCost24h: number;
+    onDemandIaasCost24h: number;
+    reservedIaasCost24h: number;
+    onPremiseCost24h: number;
+    avgFixedUtilizationPct: number;
+    avgElasticUtilizationPct: number;
+    underProvisionedHours: number;
+    dailyWasteCostUsd: number;
+    monthlySavingsWithElasticity: number;
+    bestScalingOption: string;
+  };
   insights: string[];
 }
 
@@ -235,9 +195,9 @@ export interface ScenarioDTO {
   industry: string;
   teamSize: number;
   inputJson: WorkloadInput;
-  recommendedModel: ServiceModelId;
-  recommendedDeployment: DeploymentModelId;
-  recommendedPricing: PricingOptionId;
+  recommendedModel: string;
+  recommendedDeployment: string;
+  recommendedPricing: string;
   estimatedMonthlyCost: number;
   annualProjectedCost: number;
   savingsVsWorst: number;
@@ -261,12 +221,6 @@ export interface SystemSettingsDTO {
   updatedAt: string;
 }
 
-export interface ApiErrorResponse {
-  error: string;
-  code: string;
-  details?: unknown;
-}
-
 export interface DashboardSummaryDTO {
   databaseConnected: boolean;
   totalScenarios: number;
@@ -275,20 +229,26 @@ export interface DashboardSummaryDTO {
   avgMonthlyCost: number;
   totalIdentifiedAnnualSavings: number;
   avgConfidenceScore: number;
-  modelDistribution: Array<{ model: ServiceModelId; count: number; percentage: number }>;
+  modelDistribution: Array<{ model: string; count: number; percentage: number }>;
   recentScenarios: Array<{
     id: string;
     name: string;
     industry: string;
-    recommendedModel: ServiceModelId;
-    recommendedDeployment: DeploymentModelId;
-    recommendedPricing: PricingOptionId;
+    recommendedModel: string;
+    recommendedDeployment: string;
+    recommendedPricing: string;
     estimatedMonthlyCost: number;
     annualProjectedCost: number;
     savingsVsWorst: number;
     confidenceScore: number;
     createdAt: string;
   }>;
-  industryBreakdown: Array<{ industry: string; count: number; avgMonthlyCost: number }>;
-  costTrend: Array<{ date: string; avgCost: number; savings: number; count: number }>;
+  monthlyOverview: Array<{
+    month: string;
+    onDemandIaas: number;
+    reservedIaas: number;
+    paas: number;
+    saas: number;
+    onPremise: number;
+  }>;
 }

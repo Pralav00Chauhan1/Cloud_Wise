@@ -1,189 +1,249 @@
 import type {
-  ComplianceLevel,
+  ApplicationTypeId,
+  CostOptionId,
   DecisionWeights,
-  DeploymentModelId,
-  PricingOptionId,
   RegionId,
-  ServiceModelId,
-  TrafficPatternId,
   WorkloadInput,
 } from "@/types/cloudwise";
 
-export const CLOUD_CONFIG_VERSION = "2026.1-hackathon";
+export const CLOUD_CONFIG_VERSION = "2026.2";
 
-export interface ServiceModelSpec {
-  id: ServiceModelId;
-  name: string;
-  shortTagline: string;
-  description: string;
-  examples: string[];
+export interface RateCardOptionSpec {
+  id: CostOptionId;
+  label: string;
+  shortLabel: string;
+  serviceModel: "IaaS" | "PaaS" | "SaaS" | "On-Premise";
+  defaultDeployment: "Public Cloud" | "Hybrid Cloud" | "Private Cloud" | "On-Premise";
+  pricingTag: string;
+  color: string;
   vcpuHourlyUsd: number;
   memoryGbHourlyUsd: number;
-  faasPerMillionRequestsUsd: number;
-  faasPerGbSecondUsd: number;
-  faasFreeRequestsMillions: number;
-  faasFreeGbSeconds: number;
-  basePlatformFeeMonthlyUsd: number;
-  loadBalancerMonthlyUsd: number;
-  monitoringPerResourceMonthlyUsd: number;
-  managedDbMultiplier: number;
-  minIdleProvisionRatio: number;
-  autoscalingOverheadRatio: number;
-  devopsHoursBase: number;
-  devopsHoursPer10kUsers: number;
-  setupWeeksBase: number;
-  coldStartMs: number;
+  storagePerGbMonthlyUsd: number;
+  egressPerGbUsd: number;
+  egressFreeTierGb: number;
+  basePlatformMonthlyUsd: number;
+  databaseBaseMonthlyUsd: number;
+  databasePerGbUsersFactor: number;
+  saasSeatMonthlyUsd: number;
+  opsHoursMonthlyBase: number;
+  opsHoursPer1kUsers: number;
+  opsHourlyRateUsd: number;
+  hardwareCapexPerVcpuUsd: number;
+  hardwareAmortizationMonths: number;
+  powerAndCoolingMonthlyPerVcpuUsd: number;
+  setupTimeLabel: string;
+  recommendedStack: string;
   baseScalability: number;
-  baseOperationalSimplicity: number;
+  baseSimplicity: number;
   baseControl: number;
-  basePerformance: number;
-  basePortability: number;
-  color: string;
+  baseReliability: number;
+  commitmentMonths: number;
+  discountPct: number;
+  description: string;
 }
 
-export const SERVICE_MODELS: Record<ServiceModelId, ServiceModelSpec> = {
-  IaaS: {
-    id: "IaaS",
-    name: "Infrastructure as a Service",
-    shortTagline: "Maximum control over VMs, OS, and networking",
-    description:
-      "Provision virtual machines, block storage, and VPC networking directly. Ideal for steady, predictable workloads or strict compliance environments.",
-    examples: ["AWS EC2", "Azure VMs", "GCP Compute Engine"],
+export const COST_OPTIONS_CONFIG: Record<CostOptionId, RateCardOptionSpec> = {
+  "on-demand-iaas": {
+    id: "on-demand-iaas",
+    label: "On-Demand IaaS",
+    shortLabel: "On-Demand IaaS",
+    serviceModel: "IaaS",
+    defaultDeployment: "Public Cloud",
+    pricingTag: "Pay-As-You-Go VMs",
+    color: "#1e3a8a",
     vcpuHourlyUsd: 0.048,
     memoryGbHourlyUsd: 0.0064,
-    faasPerMillionRequestsUsd: 0,
-    faasPerGbSecondUsd: 0,
-    faasFreeRequestsMillions: 0,
-    faasFreeGbSeconds: 0,
-    basePlatformFeeMonthlyUsd: 18,
-    loadBalancerMonthlyUsd: 24,
-    monitoringPerResourceMonthlyUsd: 14,
-    managedDbMultiplier: 1.0,
-    minIdleProvisionRatio: 0.72,
-    autoscalingOverheadRatio: 1.24,
-    devopsHoursBase: 26,
-    devopsHoursPer10kUsers: 3.4,
-    setupWeeksBase: 4.0,
-    coldStartMs: 45,
-    baseScalability: 64,
-    baseOperationalSimplicity: 42,
-    baseControl: 96,
-    basePerformance: 88,
-    basePortability: 84,
-    color: "#1e3a8a",
+    storagePerGbMonthlyUsd: 0.08,
+    egressPerGbUsd: 0.09,
+    egressFreeTierGb: 100,
+    basePlatformMonthlyUsd: 24, // VPC + Load Balancer
+    databaseBaseMonthlyUsd: 28,
+    databasePerGbUsersFactor: 0.025,
+    saasSeatMonthlyUsd: 0,
+    opsHoursMonthlyBase: 22,
+    opsHoursPer1kUsers: 2.2,
+    opsHourlyRateUsd: 40,
+    hardwareCapexPerVcpuUsd: 0,
+    hardwareAmortizationMonths: 36,
+    powerAndCoolingMonthlyPerVcpuUsd: 0,
+    setupTimeLabel: "2–4 weeks",
+    recommendedStack: "AWS EC2 / Azure VMs + Auto Scaling Group + Managed RDS",
+    baseScalability: 78,
+    baseSimplicity: 48,
+    baseControl: 92,
+    baseReliability: 86,
+    commitmentMonths: 0,
+    discountPct: 0,
+    description: "Zero commitment virtual machines with full OS and networking control. Ideal for elastic or transitional workloads needing kernel-level access.",
   },
-  PaaS: {
-    id: "PaaS",
-    name: "Platform as a Service",
-    shortTagline: "Fastest delivery with managed runtime and CI/CD",
-    description:
-      "Deploy application code directly without managing servers, OS patches, or cluster orchestration. Strong default for lean startup teams.",
-    examples: ["Vercel / Render", "AWS Elastic Beanstalk", "GCP App Engine"],
-    vcpuHourlyUsd: 0.068,
-    memoryGbHourlyUsd: 0.0092,
-    faasPerMillionRequestsUsd: 0,
-    faasPerGbSecondUsd: 0,
-    faasFreeRequestsMillions: 0,
-    faasFreeGbSeconds: 0,
-    basePlatformFeeMonthlyUsd: 29,
-    loadBalancerMonthlyUsd: 12,
-    monitoringPerResourceMonthlyUsd: 9,
-    managedDbMultiplier: 1.12,
-    minIdleProvisionRatio: 0.45,
-    autoscalingOverheadRatio: 1.12,
-    devopsHoursBase: 8,
-    devopsHoursPer10kUsers: 1.1,
-    setupWeeksBase: 1.2,
-    coldStartMs: 120,
-    baseScalability: 82,
-    baseOperationalSimplicity: 92,
-    baseControl: 56,
-    basePerformance: 82,
-    basePortability: 62,
+  "reserved-iaas": {
+    id: "reserved-iaas",
+    label: "Reserved IaaS (1-Yr)",
+    shortLabel: "Reserved IaaS",
+    serviceModel: "IaaS",
+    defaultDeployment: "Public Cloud",
+    pricingTag: "1-Year Committed · ~35% Off",
     color: "#2563eb",
+    vcpuHourlyUsd: 0.031,
+    memoryGbHourlyUsd: 0.0042,
+    storagePerGbMonthlyUsd: 0.075,
+    egressPerGbUsd: 0.09,
+    egressFreeTierGb: 100,
+    basePlatformMonthlyUsd: 24,
+    databaseBaseMonthlyUsd: 22,
+    databasePerGbUsersFactor: 0.02,
+    saasSeatMonthlyUsd: 0,
+    opsHoursMonthlyBase: 20,
+    opsHoursPer1kUsers: 1.9,
+    opsHourlyRateUsd: 40,
+    hardwareCapexPerVcpuUsd: 0,
+    hardwareAmortizationMonths: 36,
+    powerAndCoolingMonthlyPerVcpuUsd: 0,
+    setupTimeLabel: "2–4 weeks",
+    recommendedStack: "1-Yr Reserved EC2 / Azure Reservations + Burst ASG",
+    baseScalability: 68,
+    baseSimplicity: 52,
+    baseControl: 92,
+    baseReliability: 89,
+    commitmentMonths: 12,
+    discountPct: 35,
+    description: "Committed 1-year VM capacity delivering major savings for steady, predictable 24/7 systems with sustained utilization.",
   },
-  CaaS: {
-    id: "CaaS",
-    name: "Containers as a Service",
-    shortTagline: "Portable microservices orchestration with Kubernetes",
-    description:
-      "Run containerized services on managed Kubernetes or serverless container fleets. Balances operational efficiency, portability, and scale.",
-    examples: ["AWS EKS / Fargate", "GCP GKE / Cloud Run", "Azure AKS"],
-    vcpuHourlyUsd: 0.056,
-    memoryGbHourlyUsd: 0.0074,
-    faasPerMillionRequestsUsd: 0,
-    faasPerGbSecondUsd: 0,
-    faasFreeRequestsMillions: 0,
-    faasFreeGbSeconds: 0,
-    basePlatformFeeMonthlyUsd: 73,
-    loadBalancerMonthlyUsd: 22,
-    monitoringPerResourceMonthlyUsd: 12,
-    managedDbMultiplier: 1.06,
-    minIdleProvisionRatio: 0.35,
-    autoscalingOverheadRatio: 1.1,
-    devopsHoursBase: 18,
-    devopsHoursPer10kUsers: 2.0,
-    setupWeeksBase: 2.8,
-    coldStartMs: 280,
-    baseScalability: 92,
-    baseOperationalSimplicity: 64,
-    baseControl: 84,
-    basePerformance: 86,
-    basePortability: 96,
+  paas: {
+    id: "paas",
+    label: "Platform as a Service (PaaS)",
+    shortLabel: "PaaS",
+    serviceModel: "PaaS",
+    defaultDeployment: "Public Cloud",
+    pricingTag: "Managed Runtime & Autoscaling",
     color: "#0ea5e9",
+    vcpuHourlyUsd: 0.062,
+    memoryGbHourlyUsd: 0.0082,
+    storagePerGbMonthlyUsd: 0.1,
+    egressPerGbUsd: 0.085,
+    egressFreeTierGb: 150,
+    basePlatformMonthlyUsd: 19,
+    databaseBaseMonthlyUsd: 35,
+    databasePerGbUsersFactor: 0.03,
+    saasSeatMonthlyUsd: 0,
+    opsHoursMonthlyBase: 6,
+    opsHoursPer1kUsers: 0.65,
+    opsHourlyRateUsd: 40,
+    hardwareCapexPerVcpuUsd: 0,
+    hardwareAmortizationMonths: 36,
+    powerAndCoolingMonthlyPerVcpuUsd: 0,
+    setupTimeLabel: "3–7 days",
+    recommendedStack: "Vercel / Cloud Run / Render / Elastic Beanstalk + Managed PostgreSQL",
+    baseScalability: 92,
+    baseSimplicity: 94,
+    baseControl: 54,
+    baseReliability: 90,
+    commitmentMonths: 0,
+    discountPct: 0,
+    description: "Managed hosting with automatic scaling, zero OS patching, and rapid deployments. Often the lowest total cost of ownership for lean teams.",
   },
-  FaaS: {
-    id: "FaaS",
-    name: "Serverless / Functions (FaaS)",
-    shortTagline: "Scale-to-zero execution billed per invocation",
-    description:
-      "Pay strictly for request invocations and GB-seconds of execution. Eliminates idle compute spend for spiky, event-driven, or MVP traffic.",
-    examples: ["AWS Lambda", "Cloudflare Workers", "GCP Cloud Functions"],
-    vcpuHourlyUsd: 0.085,
-    memoryGbHourlyUsd: 0.011,
-    faasPerMillionRequestsUsd: 0.2,
-    faasPerGbSecondUsd: 0.0000166667,
-    faasFreeRequestsMillions: 1.0,
-    faasFreeGbSeconds: 400000,
-    basePlatformFeeMonthlyUsd: 5,
-    loadBalancerMonthlyUsd: 8,
-    monitoringPerResourceMonthlyUsd: 7,
-    managedDbMultiplier: 1.18,
-    minIdleProvisionRatio: 0.02,
-    autoscalingOverheadRatio: 1.02,
-    devopsHoursBase: 6,
-    devopsHoursPer10kUsers: 0.8,
-    setupWeeksBase: 1.0,
-    coldStartMs: 650,
-    baseScalability: 97,
-    baseOperationalSimplicity: 88,
-    baseControl: 38,
-    basePerformance: 72,
-    basePortability: 48,
+  saas: {
+    id: "saas",
+    label: "Software as a Service (SaaS)",
+    shortLabel: "SaaS",
+    serviceModel: "SaaS",
+    defaultDeployment: "Public Cloud",
+    pricingTag: "Per-User Subscription",
     color: "#14b8a6",
+    vcpuHourlyUsd: 0,
+    memoryGbHourlyUsd: 0,
+    storagePerGbMonthlyUsd: 0.12,
+    egressPerGbUsd: 0.0,
+    egressFreeTierGb: 100000,
+    basePlatformMonthlyUsd: 0,
+    databaseBaseMonthlyUsd: 0,
+    databasePerGbUsersFactor: 0,
+    saasSeatMonthlyUsd: 1.45, // Blended effective active-user seat/licensing baseline
+    opsHoursMonthlyBase: 2,
+    opsHoursPer1kUsers: 0.25,
+    opsHourlyRateUsd: 40,
+    hardwareCapexPerVcpuUsd: 0,
+    hardwareAmortizationMonths: 36,
+    powerAndCoolingMonthlyPerVcpuUsd: 0,
+    setupTimeLabel: "1–2 days",
+    recommendedStack: "Turnkey SaaS Suite (e.g., Google Workspace / Zoho / Hosted ERP)",
+    baseScalability: 95,
+    baseSimplicity: 98,
+    baseControl: 26,
+    baseReliability: 93,
+    commitmentMonths: 0,
+    discountPct: 0,
+    description: "Ready-to-use vendor-managed software billed per user. Fastest launch with near-zero maintenance, best for standardized office or ERP workflows.",
+  },
+  "on-premise": {
+    id: "on-premise",
+    label: "On-Premise Infrastructure",
+    shortLabel: "On-Premise",
+    serviceModel: "On-Premise",
+    defaultDeployment: "On-Premise",
+    pricingTag: "36-Mo Amortized CapEx + Power",
+    color: "#64748b",
+    vcpuHourlyUsd: 0,
+    memoryGbHourlyUsd: 0,
+    storagePerGbMonthlyUsd: 0.035,
+    egressPerGbUsd: 0.015, // Local ISP transit
+    egressFreeTierGb: 500,
+    basePlatformMonthlyUsd: 210, // Rack, UPS, firewall, backup appliance amortized
+    databaseBaseMonthlyUsd: 45,
+    databasePerGbUsersFactor: 0.012,
+    saasSeatMonthlyUsd: 0,
+    opsHoursMonthlyBase: 36,
+    opsHoursPer1kUsers: 2.8,
+    opsHourlyRateUsd: 40,
+    hardwareCapexPerVcpuUsd: 480,
+    hardwareAmortizationMonths: 36,
+    powerAndCoolingMonthlyPerVcpuUsd: 18,
+    setupTimeLabel: "6–12 weeks",
+    recommendedStack: "Campus Server Rack + Proxmox/VMware + Local SAN + Dual UPS",
+    baseScalability: 38,
+    baseSimplicity: 30,
+    baseControl: 100,
+    baseReliability: 74,
+    commitmentMonths: 36,
+    discountPct: 0,
+    description: "Physical campus-hosted servers guaranteeing full data sovereignty and local control, offset by high upfront hardware CapEx and maintenance burden.",
   },
 };
 
-export const SHARED_RATE_CARD = {
+export const SHARED_PARAMETERS = {
   hoursPerMonth: 730,
-  storagePerGbMonthlyUsd: 0.08,
-  databasePerGbMonthlyUsd: 0.23,
-  databaseBaseMonthlyUsd: 25,
-  egressFreeTierGb: 100,
-  egressPerGbUsd: 0.09,
-  highAvailabilityMultiplier99_9: 1.25,
-  highAvailabilityMultiplier99_95: 1.48,
-  highAvailabilityMultiplier99_99: 1.85,
-  securityBaselineMonthlyUsd: 22,
-  devopsHourlyRateUsd: 45, // Startup blended engineering hourly cost
-  complianceSecurityAddOns: {
-    standard: 0,
-    gdpr: 35,
-    soc2: 140,
-    hipaa: 290,
-    "pci-dss": 340,
-    "rbi-local": 210,
-  } as Record<ComplianceLevel, number>,
+  hoursPerDay: 24,
+  securityBaselineMonthlyUsd: 28,
+  campusComplianceAddonMonthlyUsd: 160,
+  osHardeningAddonMonthlyUsd: 45,
+  highAvailabilityMultipliers: {
+    99.5: 1.0,
+    99.9: 1.18,
+    99.95: 1.38,
+    99.99: 1.72,
+  } as Record<number, number>,
+  requestsPerActiveUserPerDay: {
+    "college-erp": 42,
+    "food-delivery": 88,
+    "e-commerce": 65,
+    "office-application": 35,
+    "custom-web-api": 55,
+  } as Record<ApplicationTypeId, number>,
+  saasSuitabilityMultiplier: {
+    "college-erp": 0.9,
+    "food-delivery": 2.4, // Turnkey SaaS rarely fits custom delivery marketplaces
+    "e-commerce": 1.35,
+    "office-application": 0.62, // Very strong SaaS fit
+    "custom-web-api": 2.2,
+  } as Record<ApplicationTypeId, number>,
+  computeWeightPer1000Users: {
+    "college-erp": 1.4,
+    "food-delivery": 2.6,
+    "e-commerce": 2.2,
+    "office-application": 0.95,
+    "custom-web-api": 1.7,
+  } as Record<ApplicationTypeId, number>,
+  memoryPerVcpuGb: 4,
 };
 
 export interface RegionSpec {
@@ -191,373 +251,259 @@ export interface RegionSpec {
   label: string;
   location: string;
   priceMultiplier: number;
-  dataResidencyTag: string;
+  residencyLabel: string;
 }
 
 export const REGIONS: Record<RegionId, RegionSpec> = {
+  "ap-south-1": {
+    id: "ap-south-1",
+    label: "Asia Pacific (Mumbai)",
+    location: "India",
+    priceMultiplier: 0.96,
+    residencyLabel: "India / DPDP",
+  },
   "us-east-1": {
     id: "us-east-1",
     label: "US East (N. Virginia)",
     location: "North America",
     priceMultiplier: 1.0,
-    dataResidencyTag: "US",
+    residencyLabel: "United States",
   },
   "us-west-2": {
     id: "us-west-2",
     label: "US West (Oregon)",
     location: "North America",
     priceMultiplier: 1.03,
-    dataResidencyTag: "US",
+    residencyLabel: "United States",
   },
   "eu-west-1": {
     id: "eu-west-1",
     label: "Europe (Ireland)",
     location: "Europe",
     priceMultiplier: 1.09,
-    dataResidencyTag: "EU / GDPR",
-  },
-  "ap-south-1": {
-    id: "ap-south-1",
-    label: "Asia Pacific (Mumbai)",
-    location: "India",
-    priceMultiplier: 0.96,
-    dataResidencyTag: "India / DPDP / RBI",
+    residencyLabel: "EU / GDPR",
   },
   "ap-southeast-1": {
     id: "ap-southeast-1",
     label: "Asia Pacific (Singapore)",
     location: "Southeast Asia",
     priceMultiplier: 1.12,
-    dataResidencyTag: "APAC",
-  },
-};
-
-export interface DeploymentSpec {
-  id: DeploymentModelId;
-  label: string;
-  costMultiplier: number;
-  complianceBonus: number;
-  controlScore: number;
-  opsComplexity: number;
-  summary: string;
-}
-
-export const DEPLOYMENT_MODELS: Record<DeploymentModelId, DeploymentSpec> = {
-  Public: {
-    id: "Public",
-    label: "Public Cloud",
-    costMultiplier: 1.0,
-    complianceBonus: 0,
-    controlScore: 62,
-    opsComplexity: 32,
-    summary: "Lowest upfront cost, instant elastic capacity, ideal for startups.",
-  },
-  Hybrid: {
-    id: "Hybrid",
-    label: "Hybrid Cloud",
-    costMultiplier: 1.32,
-    complianceBonus: 18,
-    controlScore: 86,
-    opsComplexity: 74,
-    summary: "Sensitive data stays private/on-prem while burst workloads use public cloud.",
-  },
-  Private: {
-    id: "Private",
-    label: "Private Cloud",
-    costMultiplier: 1.65,
-    complianceBonus: 26,
-    controlScore: 98,
-    opsComplexity: 88,
-    summary: "Dedicated isolated infrastructure for strict sovereignty and predictable scale.",
-  },
-  "Multi-Cloud": {
-    id: "Multi-Cloud",
-    label: "Multi-Cloud",
-    costMultiplier: 1.24,
-    complianceBonus: 14,
-    controlScore: 80,
-    opsComplexity: 84,
-    summary: "Distributes workloads across clouds to reduce lock-in and maximize resilience.",
-  },
-};
-
-export interface PricingSpec {
-  id: PricingOptionId;
-  label: string;
-  discountFactor: number;
-  flexibilityScore: number;
-  commitmentMonths: number;
-  summary: string;
-}
-
-export const PRICING_OPTIONS: Record<PricingOptionId, PricingSpec> = {
-  "On-Demand": {
-    id: "On-Demand",
-    label: "On-Demand",
-    discountFactor: 1.0,
-    flexibilityScore: 96,
-    commitmentMonths: 0,
-    summary: "No commitment; pay hourly or monthly as capacity changes.",
-  },
-  "Reserved-1yr": {
-    id: "Reserved-1yr",
-    label: "1-Year Reserved / Savings Plan",
-    discountFactor: 0.69,
-    flexibilityScore: 62,
-    commitmentMonths: 12,
-    summary: "~31% compute discount for steady baseline workloads with 1-year commit.",
-  },
-  "Reserved-3yr": {
-    id: "Reserved-3yr",
-    label: "3-Year Reserved / Committed Use",
-    discountFactor: 0.48,
-    flexibilityScore: 34,
-    commitmentMonths: 36,
-    summary: "~52% compute discount; best for mature, highly predictable workloads.",
-  },
-  "Spot-Mixed": {
-    id: "Spot-Mixed",
-    label: "Spot / Preemptible Mixed",
-    discountFactor: 0.56,
-    flexibilityScore: 78,
-    commitmentMonths: 0,
-    summary: "Mixes 60% spot capacity with 40% on-demand fallback for fault-tolerant jobs.",
-  },
-  "Serverless-PayPerUse": {
-    id: "Serverless-PayPerUse",
-    label: "Pay-Per-Invocation",
-    discountFactor: 1.0,
-    flexibilityScore: 100,
-    commitmentMonths: 0,
-    summary: "Billed purely per request and millisecond; free tier included.",
+    residencyLabel: "APAC",
   },
 };
 
 export const DEFAULT_DECISION_WEIGHTS: DecisionWeights = {
-  costEfficiency: 0.30,
-  scalability: 0.18,
-  operationalSimplicity: 0.20,
-  complianceAndControl: 0.14,
-  performanceAndLatency: 0.10,
-  vendorPortability: 0.08,
+  costEfficiency: 0.32,
+  scalability: 0.2,
+  operationalSimplicity: 0.2,
+  controlAndResidency: 0.16,
+  reliability: 0.12,
 };
 
-export const TRAFFIC_PATTERN_PROFILES: Record<
-  TrafficPatternId,
-  { label: string; description: string; idleRatioDefault: number }
-> = {
-  steady: {
-    label: "Steady 24/7",
-    description: "Consistent traffic with minimal variance across hours.",
-    idleRatioDefault: 12,
-  },
-  "business-hours": {
-    label: "Business Hours",
-    description: "High load from 9 AM to 7 PM, quiet overnight and weekends.",
-    idleRatioDefault: 48,
-  },
-  spiky: {
-    label: "Spiky / Flash Bursts",
-    description: "Low baseline with sudden sharp spikes (marketing, drops, webhooks).",
-    idleRatioDefault: 68,
-  },
-  seasonal: {
-    label: "Seasonal Peaks",
-    description: "Moderate base load with massive scheduled campaign surges.",
-    idleRatioDefault: 42,
-  },
-  "unpredictable-viral": {
-    label: "Unpredictable / Viral",
-    description: "Rapid, unannounced surges requiring instant elastic scaling.",
-    idleRatioDefault: 75,
-  },
-};
-
-export const INDUSTRY_OPTIONS = [
-  "SaaS / B2B",
-  "FinTech",
-  "E-Commerce",
-  "EdTech",
-  "HealthTech",
-  "AI / ML Startup",
-  "Logistics",
-  "Media & Social",
-  "Developer Tools",
-] as const;
-
-export const COMPLIANCE_OPTIONS: Array<{
-  id: ComplianceLevel;
+export const APPLICATION_TYPES: Array<{
+  id: ApplicationTypeId;
   label: string;
   description: string;
+  saasCompatible: boolean;
 }> = [
-  { id: "standard", label: "Standard Security", description: "TLS, IAM, basic backups" },
-  { id: "gdpr", label: "GDPR", description: "EU data privacy & residency controls" },
-  { id: "soc2", label: "SOC 2 Type II", description: "Enterprise audit logs & controls" },
-  { id: "hipaa", label: "HIPAA", description: "Healthcare PHI isolation & encryption" },
-  { id: "pci-dss", label: "PCI-DSS", description: "Payment card processing controls" },
-  { id: "rbi-local", label: "RBI / India Localization", description: "Strict in-country banking data residency" },
+  {
+    id: "college-erp",
+    label: "College ERP",
+    description: "Student portal, attendance, exams, LMS, fee payments",
+    saasCompatible: true,
+  },
+  {
+    id: "food-delivery",
+    label: "Food Delivery",
+    description: "Real-time ordering, rider tracking, surge meal peaks",
+    saasCompatible: false,
+  },
+  {
+    id: "e-commerce",
+    label: "E-commerce",
+    description: "Catalog, cart, checkout, flash-sale seasonal bursts",
+    saasCompatible: true,
+  },
+  {
+    id: "office-application",
+    label: "Office Application",
+    description: "Internal docs, email, HR, collaboration & reporting",
+    saasCompatible: true,
+  },
+  {
+    id: "custom-web-api",
+    label: "Custom Web / API",
+    description: "Startup SaaS platform, REST/GraphQL APIs & dashboards",
+    saasCompatible: false,
+  },
 ];
 
-export const WORKLOAD_PRESETS: Array<{
+// Four exact predefined workload input templates
+export const WORKLOAD_TEMPLATES: Array<{
   id: string;
-  label: string;
+  name: string;
+  tagline: string;
   badge: string;
-  description: string;
   input: WorkloadInput;
 }> = [
   {
-    id: "saas-mvp",
-    label: "B2B SaaS MVP",
-    badge: "Lean Startup",
-    description: "Small team shipping a web dashboard and API with moderate business-hours traffic.",
+    id: "college-erp",
+    name: "College ERP",
+    tagline: "Campus-hours load with exam-day spikes and strict local residency.",
+    badge: "Campus / Residency",
     input: {
-      name: "B2B SaaS MVP Platform",
-      description: "Early-stage CRM and workflow app targeting SMB customers.",
-      industry: "SaaS / B2B",
-      teamSize: 4,
-      devopsExpertise: "beginner",
-      monthlyActiveUsers: 12000,
-      requestsPerMonthMillions: 8,
-      avgExecutionTimeMs: 140,
-      avgVcpuRequired: 2,
-      avgMemoryGb: 4,
-      storageGb: 120,
-      databaseStorageGb: 40,
-      monthlyEgressGb: 240,
-      trafficPattern: "business-hours",
-      peakToAvgRatio: 3.5,
-      availabilityTargetPct: 99.9,
-      latencyRequirement: "standard",
-      complianceLevel: "standard",
-      region: "us-east-1",
-      monthlyGrowthRatePct: 18,
-      horizonMonths: 12,
-      monthlyBudgetUsd: 1200,
-      customControlPreference: "low",
-      multiCloudPreferred: false,
-      workloadType: "web-app",
-      expectedIdlePct: 50,
-      statelessArchitecture: true,
-    },
-  },
-  {
-    id: "event-webhooks",
-    label: "Event & Webhook Processor",
-    badge: "Spiky Load",
-    description: "Burst-heavy notification & webhook microservice that sits idle 75% of the day.",
-    input: {
-      name: "Real-Time Webhook Engine",
-      description: "Asynchronous event ingestion, transforms, and third-party dispatches.",
-      industry: "Developer Tools",
-      teamSize: 5,
-      devopsExpertise: "intermediate",
-      monthlyActiveUsers: 45000,
-      requestsPerMonthMillions: 22,
-      avgExecutionTimeMs: 85,
-      avgVcpuRequired: 3,
-      avgMemoryGb: 4,
-      storageGb: 80,
-      databaseStorageGb: 25,
-      monthlyEgressGb: 180,
-      trafficPattern: "spiky",
-      peakToAvgRatio: 12,
-      availabilityTargetPct: 99.9,
-      latencyRequirement: "standard",
-      complianceLevel: "standard",
-      region: "us-east-1",
-      monthlyGrowthRatePct: 22,
-      horizonMonths: 12,
-      monthlyBudgetUsd: 900,
-      customControlPreference: "low",
-      multiCloudPreferred: false,
-      workloadType: "event-driven",
-      expectedIdlePct: 76,
-      statelessArchitecture: true,
-    },
-  },
-  {
-    id: "fintech-core",
-    label: "Regulated FinTech Core",
-    badge: "Compliance",
-    description: "High-trust payment ledger requiring PCI-DSS, India residency, and low latency.",
-    input: {
-      name: "FinTech Payments Ledger API",
-      description: "Core UPI/card reconciliation and settlement platform.",
-      industry: "FinTech",
-      teamSize: 18,
-      devopsExpertise: "advanced",
-      monthlyActiveUsers: 220000,
-      requestsPerMonthMillions: 180,
-      avgExecutionTimeMs: 55,
-      avgVcpuRequired: 16,
-      avgMemoryGb: 64,
-      storageGb: 1200,
-      databaseStorageGb: 450,
-      monthlyEgressGb: 1800,
-      trafficPattern: "steady",
-      peakToAvgRatio: 2.4,
-      availabilityTargetPct: 99.99,
-      latencyRequirement: "ultra-low",
-      complianceLevel: "rbi-local",
+      name: "ABES Campus ERP System",
+      description: "Academic ERP managing admissions, attendance, timetables, exams, and library records.",
+      applicationType: "college-erp",
+      users: 4500,
+      trafficCurve24h: [
+        6, 5, 4, 4, 6, 12, 24, 45, 78, 92, 95, 86, 62, 82, 88, 76, 58, 36, 26, 22, 18, 14, 10, 7,
+      ],
+      storageGb: 650,
+      monthlyEgressGb: 850,
+      requiresOsControl: false,
+      requiresCampusResidency: true,
       region: "ap-south-1",
-      monthlyGrowthRatePct: 14,
+      growthRatePctMonthly: 4,
       horizonMonths: 12,
-      monthlyBudgetUsd: 8500,
-      customControlPreference: "high",
-      multiCloudPreferred: true,
-      workloadType: "rest-api",
-      expectedIdlePct: 10,
-      statelessArchitecture: false,
+      availabilityTargetPct: 99.9,
+      monthlyBudgetUsd: 2600,
     },
   },
   {
-    id: "microservices-scale",
-    label: "Multi-Service E-Commerce",
-    badge: "Growth Scale",
-    description: "Containerized checkout, catalog, and search fleet with seasonal flash sales.",
+    id: "food-delivery",
+    name: "Food Delivery",
+    tagline: "Sharp lunch & dinner surges with high real-time scalability needs.",
+    badge: "Burst Traffic",
     input: {
-      name: "E-Commerce Microservices Fleet",
-      description: "Storefront APIs, inventory sync, and recommendation engine.",
-      industry: "E-Commerce",
-      teamSize: 12,
-      devopsExpertise: "advanced",
-      monthlyActiveUsers: 140000,
-      requestsPerMonthMillions: 95,
-      avgExecutionTimeMs: 110,
-      avgVcpuRequired: 10,
-      avgMemoryGb: 32,
-      storageGb: 600,
-      databaseStorageGb: 180,
-      monthlyEgressGb: 1200,
-      trafficPattern: "seasonal",
-      peakToAvgRatio: 6.5,
+      name: "CampusBites Food Delivery",
+      description: "Live ordering, restaurant dispatch, courier GPS updates, and payment webhooks.",
+      applicationType: "food-delivery",
+      users: 12000,
+      trafficCurve24h: [
+        14, 8, 5, 4, 5, 8, 15, 28, 36, 40, 52, 88, 98, 84, 42, 32, 38, 62, 88, 100, 94, 72, 46, 25,
+      ],
+      storageGb: 480,
+      monthlyEgressGb: 2400,
+      requiresOsControl: false,
+      requiresCampusResidency: false,
+      region: "ap-south-1",
+      growthRatePctMonthly: 18,
+      horizonMonths: 12,
       availabilityTargetPct: 99.95,
-      latencyRequirement: "low",
-      complianceLevel: "soc2",
+      monthlyBudgetUsd: 3800,
+    },
+  },
+  {
+    id: "e-commerce",
+    name: "E-commerce",
+    tagline: "Evening shopping peaks, media egress, and flash-sale elasticity.",
+    badge: "Elastic Scale",
+    input: {
+      name: "StyleGrid E-Commerce Store",
+      description: "Multi-vendor storefront, catalog search, checkout, and order notifications.",
+      applicationType: "e-commerce",
+      users: 18000,
+      trafficCurve24h: [
+        18, 12, 8, 6, 8, 14, 22, 34, 48, 56, 62, 68, 72, 66, 60, 64, 74, 86, 94, 100, 96, 84, 58, 32,
+      ],
+      storageGb: 1200,
+      monthlyEgressGb: 3600,
+      requiresOsControl: false,
+      requiresCampusResidency: false,
       region: "ap-south-1",
-      monthlyGrowthRatePct: 16,
+      growthRatePctMonthly: 14,
       horizonMonths: 12,
+      availabilityTargetPct: 99.95,
       monthlyBudgetUsd: 4500,
-      customControlPreference: "high",
-      multiCloudPreferred: true,
-      workloadType: "microservices",
-      expectedIdlePct: 32,
-      statelessArchitecture: true,
+    },
+  },
+  {
+    id: "office-application",
+    name: "Office Application",
+    tagline: "Steady 9-to-6 internal productivity tools with low ops overhead.",
+    badge: "SaaS-Friendly",
+    input: {
+      name: "Internal Office Suite",
+      description: "Employee mail, docs, spreadsheets, ticketing, and HR attendance tools.",
+      applicationType: "office-application",
+      users: 600,
+      trafficCurve24h: [
+        3, 2, 2, 2, 3, 5, 10, 22, 64, 88, 92, 85, 52, 80, 90, 84, 68, 35, 14, 8, 6, 5, 4, 3,
+      ],
+      storageGb: 350,
+      monthlyEgressGb: 320,
+      requiresOsControl: false,
+      requiresCampusResidency: false,
+      region: "us-east-1",
+      growthRatePctMonthly: 5,
+      horizonMonths: 12,
+      availabilityTargetPct: 99.9,
+      monthlyBudgetUsd: 1500,
     },
   },
 ];
 
+export const DEFAULT_WORKLOAD_INPUT: WorkloadInput = WORKLOAD_TEMPLATES[0].input;
+
+export const HOUR_LABELS = Array.from({ length: 24 }, (_, i) =>
+  `${String(i).padStart(2, "0")}:00`
+);
+
+// Exact 9 sidebar navigation items requested
 export const NAVIGATION_ITEMS = [
-  { label: "Dashboard", href: "/dashboard", icon: "LayoutDashboard", group: "Overview" },
-  { label: "Workload Advisor", href: "/advisor", icon: "SlidersHorizontal", group: "Advisor" },
-  { label: "Recommendations", href: "/recommendations", icon: "Sparkles", group: "Advisor" },
-  { label: "Cost Comparison", href: "/cost-comparison", icon: "BarChart3", group: "Analysis" },
-  { label: "Elasticity Simulator", href: "/simulator", icon: "Activity", group: "Analysis" },
-  { label: "Saved Scenarios", href: "/scenarios", icon: "FolderKanban", group: "Workspace" },
-  { label: "Compare Scenarios", href: "/compare", icon: "GitCompareArrows", group: "Workspace" },
-  { label: "How We Decide", href: "/methodology", icon: "BookOpenCheck", group: "Governance" },
-  { label: "Reports", href: "/reports", icon: "FileBarChart2", group: "Governance" },
-  { label: "Settings", href: "/settings", icon: "Settings", group: "System" },
+  { label: "Dashboard", href: "/dashboard", icon: "LayoutDashboard" },
+  { label: "Workload Advisor", href: "/advisor", icon: "SlidersHorizontal" },
+  { label: "Cost Comparison", href: "/cost-comparison", icon: "BarChart3" },
+  { label: "Elasticity Simulator", href: "/simulator", icon: "Activity" },
+  { label: "Saved Scenarios", href: "/scenarios", icon: "FolderKanban" },
+  { label: "Compare Scenarios", href: "/compare", icon: "GitCompareArrows" },
+  { label: "How We Decide", href: "/methodology", icon: "BookOpenCheck" },
+  { label: "Reports", href: "/reports", icon: "FileBarChart2" },
+  { label: "Settings", href: "/settings", icon: "Settings" },
 ] as const;
 
-export const DEFAULT_WORKLOAD_INPUT: WorkloadInput = WORKLOAD_PRESETS[0].input;
+export const DECISION_RULES_DOC = [
+  {
+    id: "R1",
+    title: "Campus Data Residency Constraint",
+    category: "Compliance",
+    condition: "requiresCampusResidency = true",
+    effect: "Boosts On-Premise (+32 control score) and marks public multi-tenant options with residency risk warnings unless hosted in approved sovereign regions.",
+  },
+  {
+    id: "R2",
+    title: "OS-Level Control Requirement",
+    category: "Architecture",
+    condition: "requiresOsControl = true",
+    effect: "Disqualifies SaaS and penalizes PaaS (-28 control score). Prioritizes On-Demand IaaS, Reserved IaaS, or On-Premise infrastructure.",
+  },
+  {
+    id: "R3",
+    title: "Traffic Spikiness & Elasticity Bonus",
+    category: "Performance",
+    condition: "peakToAvgRatio ≥ 2.4",
+    effect: "Rewards PaaS and On-Demand IaaS for elastic autoscaling; penalizes fixed Reserved IaaS and On-Premise capacity due to idle over-provisioning.",
+  },
+  {
+    id: "R4",
+    title: "Steady-State Commitment Advantage",
+    category: "Cost Optimization",
+    condition: "peakToAvgRatio < 1.9 AND avgLoadPct ≥ 45%",
+    effect: "Applies Reserved IaaS predictability bonus, rewarding ~35% 1-year committed compute discounts over On-Demand pricing.",
+  },
+  {
+    id: "R5",
+    title: "Office / Turnkey SaaS Affinity",
+    category: "Simplicity",
+    condition: "applicationType ∈ {office-application, college-erp} AND !requiresOsControl",
+    effect: "Evaluates SaaS licensing competitiveness when custom backend code or kernel access is unnecessary.",
+  },
+  {
+    id: "R6",
+    title: "Total Cost of Ownership (TCO)",
+    category: "Financial",
+    condition: "Always active (default 32% weight)",
+    effect: "Aggregates compute, memory, storage, egress, database, security/compliance add-ons, amortized hardware CapEx, and blended DevOps labor hours.",
+  },
+];
