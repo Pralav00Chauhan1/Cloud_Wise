@@ -99,9 +99,58 @@ export function CloudWiseProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   React.useEffect(() => {
-    void refreshHealth();
-    void refreshSettings();
-  }, [refreshHealth, refreshSettings]);
+    let active = true;
+    fetch("/api/health", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data: { database?: { status?: string } }) => {
+        if (!active) return;
+        const status = data?.database?.status;
+        if (status === "connected") setDbStatus("connected");
+        else if (status === "not_configured") setDbStatus("not-configured");
+        else setDbStatus("error");
+      })
+      .catch(() => {
+        if (active) setDbStatus("error");
+      });
+
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            settings?: {
+              currency?: CurrencyCode;
+              exchangeRateToInr?: number;
+              organizationName?: string;
+              defaultRegion?: RegionId;
+              customWeightsJson?: DecisionWeights | null;
+            };
+          } | null
+        ) => {
+          if (!active || !data?.settings) return;
+          if (data.settings.currency === "USD" || data.settings.currency === "INR") {
+            setCurrencyState(data.settings.currency);
+          }
+          if (typeof data.settings.exchangeRateToInr === "number") {
+            setExchangeRateToInr(data.settings.exchangeRateToInr);
+          }
+          if (data.settings.organizationName) {
+            setOrganizationName(data.settings.organizationName);
+          }
+          if (data.settings.defaultRegion) {
+            setDefaultRegion(data.settings.defaultRegion);
+          }
+          if (data.settings.customWeightsJson) {
+            setCustomWeights(data.settings.customWeightsJson);
+          }
+        }
+      )
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const runAnalyze = React.useCallback(
     async (input: WorkloadInput, weights?: Partial<DecisionWeights> | null) => {
